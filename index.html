@@ -80,7 +80,7 @@
   <div id="toast" class="toast"></div>
   <script>
 'use strict';
-const APP_VERSION='0.11.2';
+const APP_VERSION='0.11.3';
 const DATA_SCHEMA_VERSION=9;
 const STORE_KEY='taller_motos_web_v01';
 const MIGRATION_BACKUP_KEY='taller_motos_web_pre_migration_backup';
@@ -935,34 +935,47 @@ function registerClientPayment(clientId,focusReceiptId=''){
  const client=byId('clients',clientId);if(!client)return;
  const pending=(db.receipts||[]).filter(r=>r.clientId===clientId&&r.issuedAt&&receiptBalance(r)>0.01).sort((a,b)=>String(a.date).localeCompare(String(b.date)));
  if(!pending.length){toast('Este cliente no tiene comprobantes pendientes.');return}
+
  const initialTotal=pending.reduce((s,r)=>s+(r.id===focusReceiptId?receiptBalance(r):0),0);
- const rows=pending.map(r=>{
-  const bal=receiptBalance(r),def=r.id===focusReceiptId?bal:0;
-  return '<div class="kpi-line payment-doc-row"><div><strong>'+esc(r.number)+'</strong><div class="small muted">'+dateLabel(r.date)+' · Saldo '+money(bal)+'</div></div>'+
-   '<div class="inline-group"><button type="button" class="secondary payment-fill-all" data-receipt-id="'+r.id+'" data-balance="'+bal+'">Todo</button>'+
-   '<label class="field" style="max-width:150px"><span>Aplicar</span><input class="payment-allocation" name="alloc_'+r.id+'" data-receipt-id="'+r.id+'" data-balance="'+bal+'" type="number" min="0" max="'+bal+'" step="0.01" value="'+def+'"></label></div></div>';
- }).join('');
  const methodOpts=paymentMethodOptions();
  const methodOptionsHtml=methodOpts.map(o=>'<option value="'+esc(o[0])+'">'+esc(o[1])+'</option>').join('');
- const initialMethod=methodOpts[0]?.[0]||'';
- const methodRow=(amount=0,removable=false)=>'<div class="kpi-line payment-method-row"><label class="field" style="min-width:180px"><span>Medio</span><select class="payment-method-select">'+methodOptionsHtml+'</select></label>'+
+ const methodRow=(amount=0,removable=false)=>'<div class="kpi-line payment-method-row">'+
+  '<label class="field" style="min-width:180px"><span>Medio de pago</span><select class="payment-method-select">'+methodOptionsHtml+'</select></label>'+
   '<label class="field" style="max-width:160px"><span>Importe</span><input class="payment-method-amount" type="number" min="0" step="0.01" value="'+(amount||'')+'"></label>'+
   (removable?'<button type="button" class="ghost payment-method-remove">Quitar</button>':'')+'</div>';
 
+ const receiptRows=pending.map(r=>{
+  const bal=receiptBalance(r),def=r.id===focusReceiptId?bal:0;
+  return '<div class="kpi-line payment-doc-row"><div><strong>'+esc(r.number)+'</strong><div class="small muted">'+dateLabel(r.date)+' · Saldo '+money(bal)+'</div></div>'+
+   '<div class="inline-group"><button type="button" class="secondary payment-apply-received" data-receipt-id="'+r.id+'" data-balance="'+bal+'">Aplicar todo</button>'+
+   '<label class="field" style="max-width:150px"><span>Aplicar</span><input class="payment-allocation" name="alloc_'+r.id+'" data-receipt-id="'+r.id+'" data-balance="'+bal+'" type="number" min="0" max="'+bal+'" step="0.01" value="'+def+'"></label></div></div>';
+ }).join('');
+
  openDialog('Registrar cobro',client.name,
   '<div class="form-grid">'+
-  field('Fecha','date',today(),'date')+
-  field('Referencia / observación','reference')+
-  '<div class="notice field full">Primero indicá cuánto se aplica a cada comprobante. Después distribuí ese mismo total entre uno o varios medios de pago.</div></div>'+
-  '<h3 style="margin-top:14px">Comprobantes</h3>'+
-  '<div>'+rows+'</div>'+
-  '<div class="kpi-line" style="margin-top:10px"><span>Total aplicado</span><strong id="paymentAllocationTotal">'+money(initialTotal)+'</strong></div>'+
-  '<h3 style="margin-top:18px">Medios de pago</h3>'+
+   field('Fecha','date',today(),'date')+
+   field('Referencia / observación','reference')+
+  '</div>'+
+  '<h3 style="margin-top:14px">Medios de pago</h3>'+
+  '<div class="notice">Cargá cuánto recibís por cada medio. Podés agregar todos los que necesites.</div>'+
   '<div id="paymentMethodsList">'+methodRow(initialTotal,false)+'</div>'+
-  '<div class="hero-actions" style="margin-top:8px"><button type="button" class="secondary" id="addPaymentMethodBtn">+ Otro medio de pago</button></div>'+
-  '<div class="kpi-line" style="margin-top:10px"><span>Total medios de pago</span><strong id="paymentMethodsTotal">'+money(initialTotal)+'</strong></div>'+
-  '<div class="notice" id="paymentDifferenceNotice" style="margin-top:8px">Los totales deben coincidir para confirmar el cobro.</div>',
+  '<div class="hero-actions" style="margin-top:8px"><button type="button" class="secondary" id="addPaymentMethodBtn">+ Agregar otro medio</button></div>'+
+  '<div class="kpi-line" style="margin-top:10px"><span>Total recibido</span><strong id="paymentMethodsTotal">'+money(initialTotal)+'</strong></div>'+
+  '<h3 style="margin-top:18px">Aplicar a comprobantes</h3>'+
+  '<div class="notice">Podés aplicar todo el importe recibido a un comprobante o distribuirlo entre varios, incluso parcialmente.</div>'+
+  '<div>'+receiptRows+'</div>'+
+  '<div class="kpi-line" style="margin-top:10px"><span>Total aplicado</span><strong id="paymentAllocationTotal">'+money(initialTotal)+'</strong></div>'+
+  '<div class="notice" id="paymentDifferenceNotice" style="margin-top:8px">El total recibido debe quedar completamente aplicado antes de confirmar.</div>',
   fd=>{
+   const rawTenders=[];
+   $$('#dialogBody .payment-method-row').forEach(row=>{
+    const method=row.querySelector('.payment-method-select')?.value||'';
+    const amount=num(row.querySelector('.payment-method-amount')?.value);
+    if(method&&amount>0)rawTenders.push({method,amount});
+   });
+   const tenderTotal=rawTenders.reduce((s,x)=>s+x.amount,0);
+   if(!rawTenders.length||tenderTotal<=0){alert('Ingresá al menos un medio de pago con importe.');return false}
+
    const allocations=[];
    for(const r of pending){
     const amount=num(fd.get('alloc_'+r.id));if(amount<=0)continue;
@@ -970,39 +983,27 @@ function registerClientPayment(clientId,focusReceiptId=''){
     if(amount>bal+0.01){alert('El importe aplicado a '+r.number+' supera su saldo.');return false}
     allocations.push({receipt:r,amount});
    }
-   const total=allocations.reduce((s,x)=>s+x.amount,0);
-   if(total<=0){alert('Ingresá al menos un importe a cobrar.');return false}
-
-   const rawTenders=[];
-   $$('#dialogBody .payment-method-row').forEach(row=>{
-    const method=row.querySelector('.payment-method-select')?.value||'';
-    const amount=num(row.querySelector('.payment-method-amount')?.value);
-    if(method&&amount>0)rawTenders.push({method,amount});
-   });
-   const tenderMap=new Map();
-   for(const t of rawTenders)tenderMap.set(t.method,(tenderMap.get(t.method)||0)+t.amount);
-   const tenders=[...tenderMap.entries()].map(([method,amount])=>({method,amount}));
-   const tenderTotal=tenders.reduce((s,x)=>s+x.amount,0);
-   if(!tenders.length){alert('Ingresá al menos un medio de pago.');return false}
-   if(Math.abs(tenderTotal-total)>0.01){
-    alert('El total aplicado a comprobantes ('+money(total)+') debe coincidir con los medios de pago ('+money(tenderTotal)+').');
+   const allocatedTotal=allocations.reduce((s,x)=>s+x.amount,0);
+   if(allocatedTotal<=0){alert('Aplicá el cobro al menos a un comprobante.');return false}
+   if(Math.abs(tenderTotal-allocatedTotal)>0.01){
+    alert('El total recibido ('+money(tenderTotal)+') debe coincidir con el total aplicado a comprobantes ('+money(allocatedTotal)+').');
     return false;
    }
 
    const batchId=uid(),date=fd.get('date'),reference=fd.get('reference');
-   const methodSummary=tenders.length===1?tenders[0].method:tenders.map(t=>t.method+' '+money(t.amount)).join(' + ');
+   const methodSummary=rawTenders.length===1?rawTenders[0].method:rawTenders.map(t=>t.method+' '+money(t.amount)).join(' + ');
    for(const a of allocations){
     a.receipt.payments.push({id:uid(),batchId,date,amount:a.amount,method:methodSummary,methodSummary,reference});
    }
    const ids=allocations.map(a=>a.receipt.id),numbers=allocations.map(a=>a.receipt.number);
-   for(const t of tenders){
+   for(const t of rawTenders){
     db.transactions.push({
      id:uid(),date,type:'income',category:'Cobros',categoryId:findCategoryByName('Cobros','income')?.id||'',economicNature:'collection',
      description:'Cobro '+client.name+' · '+numbers.join(', '),amount:t.amount,method:t.method,reference:reference||numbers.join(', '),
      clientId,sourceReceiptId:ids[0]||'',sourceReceiptIds:ids,paymentBatchId:batchId,paymentId:batchId
     });
    }
-   save('Cobro registrado por '+money(total)+(tenders.length>1?' en '+tenders.length+' medios de pago.':'.'));return true;
+   save('Cobro registrado por '+money(tenderTotal)+(rawTenders.length>1?' en '+rawTenders.length+' medios de pago.':'.'));return true;
   },true,'Confirmar cobro'
  );
 
@@ -1010,33 +1011,38 @@ function registerClientPayment(clientId,focusReceiptId=''){
   const allocations=()=>$$('#dialogBody .payment-allocation');
   const methodAmounts=()=>$$('#dialogBody .payment-method-amount');
   const allocOut=$('#paymentAllocationTotal'),methodOut=$('#paymentMethodsTotal'),diff=$('#paymentDifferenceNotice'),list=$('#paymentMethodsList'),add=$('#addPaymentMethodBtn');
+
+  const totals=()=>({
+   received:methodAmounts().reduce((s,x)=>s+num(x.value),0),
+   applied:allocations().reduce((s,x)=>s+num(x.value),0)
+  });
   const recalc=()=>{
-   const applied=allocations().reduce((s,x)=>s+num(x.value),0);
-   const paid=methodAmounts().reduce((s,x)=>s+num(x.value),0);
+   const {received,applied}=totals();
+   if(methodOut)methodOut.textContent=money(received);
    if(allocOut)allocOut.textContent=money(applied);
-   if(methodOut)methodOut.textContent=money(paid);
    if(diff){
-    const delta=applied-paid;
-    diff.textContent=Math.abs(delta)<=0.01?'✓ Los totales coinciden.':(delta>0?'Faltan '+money(delta)+' en medios de pago.':'Sobran '+money(Math.abs(delta))+' en medios de pago.');
+    const delta=received-applied;
+    diff.textContent=Math.abs(delta)<=0.01?'✓ Todo el cobro está aplicado.':(delta>0?'Quedan '+money(delta)+' sin aplicar a comprobantes.':'Estás aplicando '+money(Math.abs(delta))+' más de lo recibido.');
    }
   };
   const bindMethods=()=>{
    $$('#dialogBody .payment-method-amount').forEach(x=>x.oninput=recalc);
    $$('#dialogBody .payment-method-remove').forEach(btn=>btn.onclick=()=>{btn.closest('.payment-method-row')?.remove();recalc()});
   };
+
   allocations().forEach(x=>x.oninput=recalc);
-  $$('#dialogBody .payment-fill-all').forEach(btn=>btn.onclick=()=>{
-   const input=$('#dialogBody [name="alloc_'+btn.dataset.receiptId+'"]');if(!input)return;
-   const previousTotal=allocations().reduce((s,x)=>s+num(x.value),0);
-   input.value=num(btn.dataset.balance);
-   const newTotal=allocations().reduce((s,x)=>s+num(x.value),0);
-   const methodRows=$$('#dialogBody .payment-method-row');
-   if(methodRows.length===1){
-    const amount=methodRows[0].querySelector('.payment-method-amount');
-    if(amount&&(num(amount.value)===0||Math.abs(num(amount.value)-previousTotal)<=0.01))amount.value=newTotal;
-   }
+  $$('#dialogBody .payment-apply-received').forEach(btn=>btn.onclick=()=>{
+   const {received}=totals();
+   if(received<=0){alert('Primero cargá el importe recibido en los medios de pago.');return}
+   const balance=num(btn.dataset.balance),input=$('#dialogBody [name="alloc_'+btn.dataset.receiptId+'"]');
+   if(!input)return;
+   allocations().forEach(x=>x.value=0);
+   const applied=Math.min(received,balance);
+   input.value=applied;
    recalc();
+   if(received>balance+0.01)toast('Se aplicó el saldo completo de '+money(balance)+'. Quedan '+money(received-balance)+' para distribuir.');
   });
+
   if(add)add.onclick=()=>{
    list.insertAdjacentHTML('beforeend',methodRow(0,true));bindMethods();recalc();
   };
