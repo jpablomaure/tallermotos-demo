@@ -80,7 +80,7 @@
   <div id="toast" class="toast"></div>
   <script>
 'use strict';
-const APP_VERSION='0.10.1';
+const APP_VERSION='0.10.2';
 const DATA_SCHEMA_VERSION=9;
 const STORE_KEY='taller_motos_web_v01';
 const MIGRATION_BACKUP_KEY='taller_motos_web_pre_migration_backup';
@@ -1619,31 +1619,137 @@ function action(a,id){
   if(!clients.length){toast('No hay clientes con saldos pendientes.');return}
   openDialog('Registrar cobro','Elegir cliente',selectField('Cliente','clientId',clients.map(cl=>[cl.id,cl.name+' · '+money(clientAccountSummary(cl.id).balance)]),clients[0].id),fd=>{const cid=fd.get('clientId');setTimeout(()=>registerClientPayment(cid),0);return true});return}
  if(a==='collect-client-direct'){registerClientPayment(id);return}
- if(a==='new-client'||a==='edit-client'){const c=id?byId('clients',id):{};openDialog(id?'Editar cliente':'Nuevo cliente','Clientes',`<div class="form-grid">${field('Nombre y apellido','name',c.name,'text','required')}${field('WhatsApp / teléfono','phone',c.phone,'tel')}${field('Correo','email',c.email,'email')}${field('Domicilio','address',c.address)}<label class="field full"><span>Notas</span><textarea name="notes" rows="3">${esc(c.notes||'')}</textarea></label></div>`,f=>{const o={id:id||uid(),name:f.get('name'),phone:f.get('phone'),email:f.get('email'),address:f.get('address'),notes:f.get('notes')};if(id)Object.assign(c,o);else db.clients.push(o);save('Cliente guardado.')});return}
- if(a==='new-bike'||a==='new-bike-client'){const cid=id||db.clients[0]?.id;openDialog('Nueva moto','Clientes',`<div class="form-grid">${selectField('Cliente','clientId',db.clients.map(c=>[c.id,c.name]),cid)}${field('Marca','brand','','text','required')}${field('Modelo','model','','text','required')}${field('Patente','plate')}${field('Año','year','','number')}${field('Kilometraje','currentKm','','number')}<label class="field full"><span>Notas</span><textarea name="notes" rows="3"></textarea></label></div>`,f=>{db.bikes.push({id:uid(),clientId:f.get('clientId'),brand:f.get('brand'),model:f.get('model'),plate:f.get('plate'),year:num(f.get('year')),currentKm:num(f.get('currentKm')),notes:f.get('notes')});save('Moto guardada.')});return}
- if(a==='new-product'||a==='edit-product'){const p=id?byId('products',id):{};openDialog(id?'Editar artículo':'Nuevo artículo','Inventario',`<div class="form-grid">${field('Código interno','code',p.code,'text','required')}<label class="field"><span>Código de barras</span><div class="inline-group"><input name="barcode" id="productBarcodeInput" value="${esc(p.barcode||'')}"><button type="button" id="scanProductBarcode" class="secondary">📷</button></div></label>${field('Descripción','name',p.name,'text','required')}${field('Marca','brand',p.brand)}${field('Categoría','category',p.category)}${selectField('Proveedor habitual','supplierId',[['','Sin proveedor'],...db.suppliers.map(s=>[s.id,s.name])],p.supplierId)}${field('Stock','stock',p.stock??0,'number','step="0.01"')}${field('Stock mínimo','minStock',p.minStock??1,'number','step="0.01"')}${field('Costo promedio','avgCost',p.avgCost??0,'number','step="0.01"')}${field('Último costo','lastCost',p.lastCost??0,'number','step="0.01"')}${field('Precio de venta','price',p.price??0,'number','step="0.01"')}<div class="notice field full">El sistema calculará margen = (precio − costo) / precio y markup = (precio − costo) / costo.</div></div>`,f=>{const o={id:id||uid(),code:f.get('code'),barcode:f.get('barcode'),name:f.get('name'),brand:f.get('brand'),category:f.get('category'),supplierId:f.get('supplierId'),stock:num(f.get('stock')),minStock:num(f.get('minStock')),avgCost:num(f.get('avgCost')),lastCost:num(f.get('lastCost')),price:num(f.get('price')),unit:'u.'};if(id)Object.assign(p,o);else db.products.push(o);save('Artículo guardado.')});setTimeout(()=>$('#scanProductBarcode').onclick=()=>startScanner(code=>{$('#productBarcodeInput').value=code}),0);return}
+ if(a==='new-client'||a==='edit-client'){
+  const cl=id?byId('clients',id):{};
+  openDialog(id?'Editar cliente':'Nuevo cliente','Clientes',
+   '<div class="form-grid">'+
+   field('Nombre y apellido','name',cl.name,'text','required')+
+   field('WhatsApp / teléfono','phone',cl.phone,'tel')+
+   field('Correo','email',cl.email,'email')+
+   field('Domicilio','address',cl.address)+
+   '<label class="field full"><span>Notas</span><textarea name="notes" rows="3">'+esc(cl.notes||'')+'</textarea></label>'+
+   '<details class="field full"><summary><strong>+ Agregar una moto</strong></summary><div class="form-grid" style="margin-top:10px">'+
+   field('Marca','newBikeBrand')+field('Modelo','newBikeModel')+field('Patente','newBikePlate')+
+   field('Año','newBikeYear','','number')+field('Kilometraje','newBikeKm','','number')+
+   '<label class="field full"><span>Notas de la moto</span><textarea name="newBikeNotes" rows="2"></textarea></label></div></details>'+
+   '</div>',
+   fd=>{
+    const brand=String(fd.get('newBikeBrand')||'').trim(),model=String(fd.get('newBikeModel')||'').trim(),plate=String(fd.get('newBikePlate')||'').trim();
+    const wantsBike=!!(brand||model||plate);
+    if(wantsBike&&(!brand||!model)){alert('Para agregar la moto completá marca y modelo.');return false}
+    if(wantsBike&&plate){
+      const dup=duplicateBikeByPlate(plate);
+      if(dup){alert('La patente '+plate.toUpperCase()+' ya está cargada en '+bikeName(dup.id)+' para '+clientName(dup.clientId)+'.');return false}
+    }
+    const clientId=id||uid(),obj={id:clientId,name:fd.get('name'),phone:fd.get('phone'),email:fd.get('email'),address:fd.get('address'),notes:fd.get('notes')};
+    if(id)Object.assign(cl,obj);else db.clients.push(obj);
+    if(wantsBike)db.bikes.push({id:uid(),clientId,brand,model,plate:plate.toUpperCase(),year:num(fd.get('newBikeYear')),currentKm:num(fd.get('newBikeKm')),notes:fd.get('newBikeNotes')});
+    save(wantsBike?'Cliente y moto guardados.':'Cliente guardado.');return true;
+   }
+  );return}
+ if(a==='new-bike'||a==='new-bike-client'){
+  const cid=id||db.clients[0]?.id;if(!cid){toast('Primero cargá un cliente.');return}
+  openDialog('Nueva moto','Clientes',
+   '<div class="form-grid">'+
+   selectField('Cliente','clientId',db.clients.map(c=>[c.id,c.name]),cid)+
+   field('Marca','brand','','text','required')+field('Modelo','model','','text','required')+
+   field('Patente','plate')+field('Año','year','','number')+field('Kilometraje','currentKm','','number')+
+   '<label class="field full"><span>Notas</span><textarea name="notes" rows="3"></textarea></label></div>',
+   fd=>{
+    const plate=String(fd.get('plate')||'').trim(),dup=duplicateBikeByPlate(plate);
+    if(dup){alert('La patente '+plate.toUpperCase()+' ya está cargada en '+bikeName(dup.id)+' para '+clientName(dup.clientId)+'.');return false}
+    db.bikes.push({id:uid(),clientId:fd.get('clientId'),brand:fd.get('brand'),model:fd.get('model'),plate:plate.toUpperCase(),year:num(fd.get('year')),currentKm:num(fd.get('currentKm')),notes:fd.get('notes')});
+    save('Moto guardada.');return true;
+   }
+  );return}
+ if(a==='new-product'||a==='edit-product'){
+  const p=id?byId('products',id):{};
+  openDialog(id?'Editar artículo':'Nuevo artículo','Inventario',
+   '<div class="form-grid">'+
+   field('Código interno','code',p.code,'text','required')+
+   '<label class="field"><span>Código de barras</span><div class="inline-group"><input name="barcode" id="productBarcodeInput" value="'+esc(p.barcode||'')+'"><button type="button" id="scanProductBarcode" class="secondary">📷</button></div></label>'+
+   field('Descripción','name',p.name,'text','required')+field('Marca','brand',p.brand)+field('Categoría','category',p.category)+
+   selectField('Proveedor habitual','supplierId',[['','Sin proveedor'],...db.suppliers.map(s=>[s.id,s.name])],p.supplierId)+
+   '<details class="field full"><summary><strong>+ Cargar proveedor nuevo</strong></summary><div class="form-grid" style="margin-top:10px">'+
+   field('Nombre / razón social','newSupplierName')+field('CUIT','newSupplierTaxId')+field('Teléfono','newSupplierPhone','tel')+field('Correo','newSupplierEmail','email')+
+   '</div></details>'+
+   field('Stock','stock',p.stock??0,'number','step="0.01"')+field('Stock mínimo','minStock',p.minStock??1,'number','step="0.01"')+
+   field('Costo promedio','avgCost',p.avgCost??0,'number','step="0.01"')+field('Último costo','lastCost',p.lastCost??0,'number','step="0.01"')+
+   field('Precio de venta','price',p.price??0,'number','step="0.01"')+
+   '<div class="notice field full">El sistema calculará margen y markup. Si el proveedor no existe, podés cargarlo sin salir de este artículo.</div></div>',
+   fd=>{
+    const code=String(fd.get('code')||'').trim(),barcode=String(fd.get('barcode')||'').trim();
+    const dupCode=db.products.find(x=>x.id!==id&&String(x.code).trim().toLowerCase()===code.toLowerCase());
+    if(dupCode){alert('Ya existe un artículo con el código '+code+'.');return false}
+    const dupBarcode=barcode&&db.products.find(x=>x.id!==id&&String(x.barcode||'').trim()===barcode);
+    if(dupBarcode){alert('Ese código de barras ya pertenece a '+dupBarcode.name+'.');return false}
+    let supplierId=fd.get('supplierId'),newSupplier=null;
+    const nsName=String(fd.get('newSupplierName')||'').trim(),nsTax=String(fd.get('newSupplierTaxId')||'').trim();
+    if(nsName){
+      const dup=db.suppliers.find(s=>(nsTax&&String(s.taxId||'').trim()===nsTax)||String(s.name).trim().toLowerCase()===nsName.toLowerCase());
+      if(dup){alert('Ese proveedor ya existe como '+dup.name+'. Elegilo en la lista.');return false}
+      newSupplier={id:uid(),name:nsName,phone:fd.get('newSupplierPhone'),email:fd.get('newSupplierEmail'),taxId:nsTax};supplierId=newSupplier.id;
+    }
+    if(newSupplier)db.suppliers.push(newSupplier);
+    const obj={id:id||uid(),code,barcode,name:fd.get('name'),brand:fd.get('brand'),category:fd.get('category'),supplierId,stock:num(fd.get('stock')),minStock:num(fd.get('minStock')),avgCost:num(fd.get('avgCost')),lastCost:num(fd.get('lastCost')),price:num(fd.get('price')),unit:'u.'};
+    if(id)Object.assign(p,obj);else db.products.push(obj);
+    save(newSupplier?'Artículo y proveedor guardados.':'Artículo guardado.');return true;
+   }
+  );
+  setTimeout(()=>{const b=$('#scanProductBarcode');if(b)b.onclick=()=>startScanner(code=>{$('#productBarcodeInput').value=code})},0);return}
  if(a==='scan-find-product'){startScanner(code=>{const p=db.products.find(x=>x.barcode===code);if(p){toast(`${p.name} · stock ${p.stock} · ${money(p.price)}`)}else{toast(`Código ${code} no existe. Creá un artículo nuevo.`);action('new-product')}});return}
- if(a==='new-supplier'||a==='edit-supplier'){const s=id?byId('suppliers',id):{};openDialog(id?'Editar proveedor':'Nuevo proveedor','Compras',`<div class="form-grid">${field('Razón social / nombre','name',s.name,'text','required')}${field('Teléfono','phone',s.phone,'tel')}${field('Correo','email',s.email,'email')}${field('CUIT','taxId',s.taxId)}</div>`,f=>{const o={id:id||uid(),name:f.get('name'),phone:f.get('phone'),email:f.get('email'),taxId:f.get('taxId')};if(id)Object.assign(s,o);else db.suppliers.push(o);save('Proveedor guardado.')});return}
+ if(a==='new-supplier'||a==='edit-supplier'){
+  const s=id?byId('suppliers',id):{};
+  openDialog(id?'Editar proveedor':'Nuevo proveedor','Compras',
+   '<div class="form-grid">'+field('Razón social / nombre','name',s.name,'text','required')+field('Teléfono','phone',s.phone,'tel')+field('Correo','email',s.email,'email')+field('CUIT','taxId',s.taxId)+'</div>',
+   fd=>{
+    const name=String(fd.get('name')||'').trim(),taxId=String(fd.get('taxId')||'').trim();
+    const dup=db.suppliers.find(x=>x.id!==id&&((taxId&&String(x.taxId||'').trim()===taxId)||String(x.name).trim().toLowerCase()===name.toLowerCase()));
+    if(dup){alert('Ese proveedor ya existe como '+dup.name+'.');return false}
+    const obj={id:id||uid(),name,phone:fd.get('phone'),email:fd.get('email'),taxId};
+    if(id)Object.assign(s,obj);else db.suppliers.push(obj);save('Proveedor guardado.');return true;
+   }
+  );return}
  if(a==='new-purchase'){
-  if(!db.products.length||!db.suppliers.length)return toast('Primero cargá un proveedor y un artículo.');
   openDialog('Registrar compra','Compras',
    '<div class="form-grid">'+
    field('Fecha','date',today(),'date','required')+
-   selectField('Proveedor','supplierId',db.suppliers.map(s=>[s.id,s.name]))+
+   selectField('Proveedor','supplierId',[['','Elegir proveedor existente'],...db.suppliers.map(s=>[s.id,s.name])])+
+   '<details class="field full"><summary><strong>+ El proveedor no existe</strong></summary><div class="form-grid" style="margin-top:10px">'+
+   field('Nombre / razón social','newSupplierName')+field('CUIT','newSupplierTaxId')+field('Teléfono','newSupplierPhone','tel')+field('Correo','newSupplierEmail','email')+'</div></details>'+
    field('Comprobante / referencia','reference')+
-   selectField('Artículo','productId',db.products.map(p=>[p.id,p.code+' · '+p.name]))+
+   selectField('Artículo','productId',[['','Elegir artículo existente'],...db.products.map(p=>[p.id,p.code+' · '+p.name])])+
+   '<details class="field full"><summary><strong>+ El artículo no existe</strong></summary><div class="form-grid" style="margin-top:10px">'+
+   field('Código interno','newProductCode')+field('Código de barras','newProductBarcode')+field('Descripción','newProductName')+
+   field('Marca','newProductBrand')+field('Categoría','newProductCategory')+field('Precio de venta','newProductPrice','','number','step="0.01"')+
+   field('Stock mínimo','newProductMinStock',1,'number','step="0.01"')+'</div></details>'+
    field('Cantidad','qty',1,'number','min="0.01" step="0.01"')+
    field('Costo unitario','unitCost','','number','min="0" step="0.01"')+
-   '<div class="notice field full">La compra aumenta stock y queda pendiente de pago. Registrá el pago cuando efectivamente salga el dinero.</div></div>',
+   '<div class="notice field full">Si falta el proveedor o el artículo, desplegá sólo esa sección y cargalo acá mismo.</div></div>',
    fd=>{
-    const p=byId('products',fd.get('productId')),qty=num(fd.get('qty')),cost=num(fd.get('unitCost'));
-    if(!p||qty<=0){alert('Revisá el artículo y la cantidad.');return false}
-    const total=qty*cost;
-    const pur={id:uid(),date:fd.get('date'),supplierId:fd.get('supplierId'),reference:fd.get('reference'),lines:[{productId:p.id,qty,unitCost:cost}],total,payments:[]};
-    applyPurchaseInventory(p.id,qty,cost);
-    db.purchases.push(pur);
-    db.stockMovements.push({id:uid(),date:pur.date,productId:p.id,type:'in',qty,unitCost:cost,description:'Compra '+(pur.reference||''),sourcePurchaseId:pur.id});
-    save('Compra registrada. Quedó pendiente de pago.');return true;
+    const qty=num(fd.get('qty')),cost=num(fd.get('unitCost'));if(qty<=0){alert('Ingresá una cantidad válida.');return false}
+    let supplierId=fd.get('supplierId'),productId=fd.get('productId'),newSupplier=null,newProduct=null;
+    const nsName=String(fd.get('newSupplierName')||'').trim(),nsTax=String(fd.get('newSupplierTaxId')||'').trim();
+    if(nsName){
+      const dup=db.suppliers.find(s=>(nsTax&&String(s.taxId||'').trim()===nsTax)||String(s.name).trim().toLowerCase()===nsName.toLowerCase());
+      if(dup){alert('El proveedor '+dup.name+' ya existe. Elegilo en la lista.');return false}
+      newSupplier={id:uid(),name:nsName,phone:fd.get('newSupplierPhone'),email:fd.get('newSupplierEmail'),taxId:nsTax};supplierId=newSupplier.id;
+    }
+    if(!supplierId){alert('Elegí un proveedor o cargá uno nuevo.');return false}
+    const npCode=String(fd.get('newProductCode')||'').trim(),npName=String(fd.get('newProductName')||'').trim(),npBarcode=String(fd.get('newProductBarcode')||'').trim();
+    if(npCode||npName||npBarcode){
+      if(!npCode||!npName){alert('Para crear el artículo completá código interno y descripción.');return false}
+      const dc=db.products.find(p=>String(p.code).trim().toLowerCase()===npCode.toLowerCase());if(dc){alert('Ya existe el artículo '+dc.name+' con ese código.');return false}
+      const dbb=npBarcode&&db.products.find(p=>String(p.barcode||'').trim()===npBarcode);if(dbb){alert('Ese código de barras ya pertenece a '+dbb.name+'.');return false}
+      newProduct={id:uid(),code:npCode,barcode:npBarcode,name:npName,brand:fd.get('newProductBrand'),category:fd.get('newProductCategory'),supplierId,stock:0,minStock:num(fd.get('newProductMinStock')||1),avgCost:0,lastCost:0,price:num(fd.get('newProductPrice')),unit:'u.'};productId=newProduct.id;
+    }
+    if(!productId){alert('Elegí un artículo o cargá uno nuevo.');return false}
+    if(newSupplier)db.suppliers.push(newSupplier);
+    if(newProduct)db.products.push(newProduct);
+    const p=byId('products',productId),total=qty*cost,pur={id:uid(),date:fd.get('date'),supplierId,reference:fd.get('reference'),lines:[{productId,qty,unitCost:cost}],total,payments:[]};
+    applyPurchaseInventory(productId,qty,cost);db.purchases.push(pur);
+    db.stockMovements.push({id:uid(),date:pur.date,productId,type:'in',qty,unitCost:cost,description:'Compra '+(pur.reference||''),sourcePurchaseId:pur.id});
+    save('Compra registrada'+(newSupplier||newProduct?' y datos relacionados creados.':'.') );return true;
    }
   );return}
  if(a==='edit-purchase'){
