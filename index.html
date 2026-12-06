@@ -719,6 +719,81 @@ async function shareReceipt(r){
   downloadReceiptPdf(r);
  }catch(e){if(e?.name!=='AbortError'){console.error(e);alert('No se pudo compartir el comprobante.')}}
 }
+
+function purchasePaid(p){return (p.payments||[]).reduce((s,x)=>s+num(x.amount),0)}
+function purchaseBalance(p){return Math.max(0,num(p.total)-purchasePaid(p))}
+function purchaseStatus(p){const paid=purchasePaid(p),total=num(p.total);return paid<=0?'pending':paid+0.01>=total?'paid':'partial'}
+function registerPurchasePayment(p){
+ if(!p)return;
+ if(!Array.isArray(p.payments))p.payments=[];
+ const balance=purchaseBalance(p);
+ if(balance<=0){toast('Esta compra ya está pagada.');return}
+ openDialog('Registrar pago a proveedor',supplierName(p.supplierId),
+  '<div class="form-grid">'+
+  field('Fecha','date',today(),'date')+
+  field('Importe','amount',balance,'number','min="0.01" step="0.01"')+
+  selectField('Medio','method',[['Efectivo','Efectivo'],['Banco','Banco'],['Mercado Pago','Mercado Pago'],['Tarjeta','Tarjeta'],['Otros','Otros']])+
+  field('Referencia / observación','reference')+
+  '<div class="notice field full">Saldo pendiente actual: <strong>'+money(balance)+'</strong>. Podés registrar pagos parciales.</div></div>',
+  fd=>{
+   const amount=num(fd.get('amount'));if(amount<=0){alert('Ingresá un importe válido.');return false}
+   if(amount>purchaseBalance(p)+0.01){alert('El pago no puede superar el saldo pendiente.');return false}
+   const pay={id:uid(),date:fd.get('date'),amount,method:fd.get('method'),reference:fd.get('reference')};
+   p.payments.push(pay);
+   db.transactions.push({id:uid(),date:pay.date,type:'expense',category:'Pago a proveedor',description:'Pago '+supplierName(p.supplierId)+' · '+(p.reference||''),amount:pay.amount,method:pay.method,reference:pay.reference||p.reference||'',sourcePurchaseId:p.id,paymentId:pay.id});
+   save(purchaseBalance(p)<=0.01?'Compra pagada.':'Pago parcial registrado.');
+   return true;
+  }
+ );
+}
+function daysBetween(a,b){
+ const da=new Date(a+'T12:00:00'),dbb=new Date(b+'T12:00:00');
+ return Math.round((dbb-da)/86400000);
+}
+function clientVisitStats(){
+ const todayStr=today(),out=[];
+ for(const c of db.clients){
+  const dates=[...new Set(db.workOrders.filter(o=>o.clientId===c.id&&o.status!=='cancelled'&&o.date).map(o=>o.date))].sort();
+  if(!dates.length)continue;
+  const last=dates[dates.length-1],daysSince=Math.max(0,daysBetween(last,todayStr));
+  let avg=null,overdue=false;
+  if(dates.length>=3){
+   const gaps=[];for(let i=1;i<dates.length;i++)gaps.push(Math.max(1,daysBetween(dates[i-1],dates[i])));
+   avg=Math.round(gaps.reduce((s,x)=>s+x,0)/gaps.length);
+   overdue=daysSince>Math.max(avg*1.75,avg+30);
+  }
+  out.push({clientId:c.id,name:c.name,visits:dates.length,last,daysSince,avg,overdue});
+ }
+ return out.sort((a,b)=>b.daysSince-a.daysSince);
+}
+function topCounts(rows,keyFn,labelFn,limit=8){
+ const m=new Map();
+ for(const r of rows){const k=keyFn(r);if(!k)continue;m.set(k,(m.get(k)||0)+1)}
+ return [...m.entries()].sort((a,b)=>b[1]-a[1]).slice(0,limit).map(([k,count])=>({key:k,label:labelFn(k),count}));
+}
+function reportSnapshot(){
+ const issued=(db.receipts||[]).filter(r=>r.issuedAt);
+ const receivable=issued.reduce((s,r)=>s+receiptBalance(r),0);
+ const payable=(db.purchases||[]).reduce((s,p)=>s+purchaseBalance(p),0);
+ const month=monthKey(),tx=db.transactions.filter(t=>t.date?.startsWith(month));
+ const cashIn=tx.filter(t=>t.type==='income').reduce((s,t)=>s+num(t.amount),0);
+ const cashOut=tx.filter(t=>t.type==='expense').reduce((s,t)=>s+num(t.amount),0);
+ const withdrawals=tx.filter(t=>t.type==='expense'&&/retiro|sueldo.*titular|dueño|dueno/i.test(String(t.category)+' '+String(t.description))).reduce((s,t)=>s+num(t.amount),0);
+ const billedMonth=issued.filter(r=>r.date?.startsWith(month)).reduce((s,r)=>s+documentTotal(r),0);
+ const purchasesMonth=(db.purchases||[]).filter(p=>p.date?.startsWith(month)).reduce((s,p)=>s+num(p.total),0);
+ const lapsed=clientVisitStats().filter(x=>x.overdue);
+ const topClients=topCounts(db.workOrders.filter(o=>o.status!=='cancelled'),o=>o.clientId,id=>clientName(id));
+ const topBikes=topCounts(db.workOrders.filter(o=>o.status!=='cancelled'),o=>o.bikeId,id=>bikeName(id));
+ const serviceRows=[];
+ for(const o of db.workOrders)for(const i of o.items||[])if(i.kind==='service')serviceRows.push(i);
+ const topServices=topCounts(serviceRows,i=>i.description,k=>k);
+ return {receivable,payable,cashIn,cashOut,withdrawals,billedMonth,purchasesMonth,lapsed,topClients,topBikes,topServices};
+}
+function rankingHtml(title,rows){
+ return '<section class="panel"><div class="panel-head"><h3>'+esc(title)+'</h3></div>'+
+ (rows.length?rows.map((r,i)=>'<div class="kpi-line"><div><strong>'+(i+1)+'. '+esc(r.label)+'</strong></div><span class="badge">'+r.count+' visita(s)</span></div>').join(''):'<div class="empty">Todavía no hay información suficiente.</div>')+
+ '</section>';
+}
 function nextNo(prefix,list){const n=Math.max(0,...list.map(x=>Number(String(x.number||'').replace(/\D/g,''))||0))+1;return `${prefix}-${String(n).padStart(6,'0')}`}
 
 function insertTemplateToken(token){
