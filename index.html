@@ -74,8 +74,8 @@
   <div id="toast" class="toast"></div>
   <script>
 'use strict';
-const APP_VERSION='0.2.0';
-const DATA_SCHEMA_VERSION=2;
+const APP_VERSION='0.3.0';
+const DATA_SCHEMA_VERSION=3;
 const STORE_KEY='taller_motos_web_v01';
 const MIGRATION_BACKUP_KEY='taller_motos_web_pre_migration_backup';
 const IMPORT_BACKUP_KEY='taller_motos_web_pre_import_backup';
@@ -118,13 +118,13 @@ async function applyAvailableUpdate(){
 }
 
 const NAV=[
-  ['dashboard','⌂','Panel','Resumen'],['orders','🔧','Trabajos','Órdenes de trabajo'],['clients','👤','Clientes','Clientes y motos'],['products','▦','Artículos','Repuestos y stock'],['purchases','🛒','Compras','Proveedores y compras'],['services','🧰','Servicios','Servicios y mantenimientos'],['quotes','🧾','Presupuestos','Presupuestos'],['cash','💵','Caja','Ingresos y gastos'],['reminders','🔔','Avisos','Próximos servicios'],['settings','⚙','Config.','Aplicación']
+  ['dashboard','⌂','Panel','Resumen'],['orders','🔧','Trabajos','Órdenes de trabajo'],['clients','👤','Clientes','Clientes y motos'],['products','▦','Artículos','Repuestos y stock'],['purchases','🛒','Compras','Proveedores y compras'],['services','🧰','Servicios','Servicios y mantenimientos'],['quotes','🧾','Presupuestos','Presupuestos'],['receipts','📄','Comprobantes','Comprobantes no fiscales'],['cash','💵','Caja','Ingresos y gastos'],['reminders','🔔','Avisos','Próximos servicios'],['settings','⚙','Config.','Aplicación']
 ];
 const MOBILE=['dashboard','orders','products','cash','more'];
 
 function seed(){
  const c1=uid(),b1=uid(),s1=uid(),p1=uid(),p2=uid(),sup1=uid(),wo1=uid();
- return {version:APP_VERSION,schemaVersion:DATA_SCHEMA_VERSION,settings:{businessName:'Taller de Motos',currency:'ARS',targetMargin:35,address:'',phone:'',email:'',taxId:'',website:'',instagram:'',logoDataUrl:'',quoteMessageTemplate:'Hola {cliente}, te enviamos el presupuesto {presupuesto} por {total} para tu {moto}. Ante cualquier duda escribinos. Gracias por confiar en {negocio}.',quoteFooter:'Gracias por confiar en nosotros.'},
+ return {version:APP_VERSION,schemaVersion:DATA_SCHEMA_VERSION,settings:{businessName:'Taller de Motos',currency:'ARS',targetMargin:35,address:'',phone:'',email:'',taxId:'',website:'',instagram:'',logoDataUrl:'',quoteMessageTemplate:'Hola {cliente}, te enviamos el presupuesto {presupuesto} por {total} para tu {moto}. Ante cualquier duda escribinos. Gracias por confiar en {negocio}.',quoteFooter:'Gracias por confiar en nosotros.',receiptFooter:'COMPROBANTE NO FISCAL - Documento interno del taller.'},
  clients:[{id:c1,name:'Cliente Demo',phone:'2615551212',email:'cliente@demo.com',address:'Mendoza',notes:''}],
  bikes:[{id:b1,clientId:c1,brand:'Honda',model:'Wave 110',plate:'A123BCD',year:2023,currentKm:14520,notes:''}],
  suppliers:[{id:sup1,name:'Repuestos Cuyo',phone:'2614440000',email:'ventas@repuestoscuyo.demo'}],
@@ -143,7 +143,7 @@ function seed(){
 function ensureDataShape(data){
  const d=(data&&typeof data==='object')?data:{};
  d.settings={businessName:'Taller de Motos',currency:'ARS',targetMargin:35,address:'',phone:'',email:'',taxId:'',website:'',instagram:'',logoDataUrl:'',quoteMessageTemplate:'Hola {cliente}, te enviamos el presupuesto {presupuesto} por {total} para tu {moto}. Ante cualquier duda escribinos. Gracias por confiar en {negocio}.',quoteFooter:'Gracias por confiar en nosotros.',...(d.settings||{})};
- for(const k of ['clients','bikes','suppliers','products','services','purchases','workOrders','quotes','transactions','serviceRecords','stockMovements']){
+ for(const k of ['clients','bikes','suppliers','products','services','purchases','workOrders','quotes','receipts','transactions','serviceRecords','stockMovements']){
    if(!Array.isArray(d[k]))d[k]=[];
  }
  return d;
@@ -160,6 +160,11 @@ function migrateData(raw){
    for(const q of d.quotes||[])if(!Array.isArray(q.items))q.items=[];
    for(const o of d.workOrders||[])if(!Array.isArray(o.items))o.items=[];
    v=2;
+ }
+ if(v<3){
+   if(!Array.isArray(d.receipts))d.receipts=[];
+   for(const r of d.receipts){if(!Array.isArray(r.items))r.items=[];if(!Array.isArray(r.payments))r.payments=[]}
+   v=3;
  }
  d.schemaVersion=v;
  d.version=APP_VERSION;
@@ -276,7 +281,7 @@ function bikeName(id){const b=byId('bikes',id);return b?`${b.brand} ${b.model}${
 function supplierName(id){return byId('suppliers',id)?.name||'—'}
 function marginPct(p){return p.price?((num(p.price)-num(p.avgCost||p.lastCost))/num(p.price))*100:0}
 function markupPct(p){const c=num(p.avgCost||p.lastCost);return c?((num(p.price)-c)/c)*100:0}
-function statusBadge(status){const map={received:['Ingresó','blue'],diagnosing:['Diagnóstico','warn'],quoted:['Presupuestado','warn'],approved:['Autorizado','ok'],repairing:['En reparación','blue'],ready:['Terminado','ok'],delivered:['Entregado','ok'],cancelled:['Cancelado','danger'],draft:['Borrador',''],sent:['Enviado','blue'],accepted:['Aceptado','ok'],rejected:['Rechazado','danger']};const [t,c]=map[status]||[status,''];return `<span class="badge ${c}">${esc(t)}</span>`}
+function statusBadge(status){const map={received:['Ingresó','blue'],diagnosing:['Diagnóstico','warn'],quoted:['Presupuestado','warn'],approved:['Autorizado','ok'],repairing:['En reparación','blue'],ready:['Terminado','ok'],delivered:['Entregado','ok'],cancelled:['Cancelado','danger'],draft:['Borrador',''],sent:['Enviado','blue'],accepted:['Aceptado','ok'],rejected:['Rechazado','danger'],pending:['Pendiente','warn'],partial:['Parcial','blue'],paid:['Cobrado','ok'],draftReceipt:['Borrador','']};const [t,c]=map[status]||[status,''];return `<span class="badge ${c}">${esc(t)}</span>`}
 
 function initNav(){
  const desktop=$('#desktopNav'); desktop.innerHTML=NAV.map(([id,ic,label])=>`<button data-nav="${id}"><span class="nav-icon">${ic}</span>${label}</button>`).join('');
@@ -593,6 +598,121 @@ function openDocumentItem(type,docId,itemId){
     }else{desc.value='';price.value=0;cost.value=0;desc.focus()}
    };
   },0);
+}
+
+function receiptPaid(r){return (r.payments||[]).reduce((s,p)=>s+num(p.amount),0)}
+function receiptBalance(r){return Math.max(0,documentTotal(r)-receiptPaid(r))}
+function receiptStatus(r){
+ const total=documentTotal(r),paid=receiptPaid(r);
+ if(!r.issuedAt)return 'draftReceipt';
+ if(paid<=0)return 'pending';
+ if(paid+0.01>=total)return 'paid';
+ return 'partial';
+}
+function cloneDocItems(items){return (items||[]).map(i=>({...i,id:uid()}))}
+function generateReceiptFromOrder(orderId){
+ const o=byId('workOrders',orderId);if(!o)return;
+ const existing=(db.receipts||[]).find(r=>r.workOrderId===o.id);
+ if(existing){navigate('receipts');setTimeout(()=>action('view-receipt',existing.id),0);return}
+ const r={
+  id:uid(),number:nextNo('CNF',db.receipts||[]),date:today(),workOrderId:o.id,
+  clientId:o.clientId,bikeId:o.bikeId,
+  workDescription:o.diagnosis&&o.diagnosis!=='Pendiente de revisión'?o.diagnosis:o.reportedIssue||'',
+  items:cloneDocItems(o.items),notes:'',issuedAt:null,payments:[],stockApplied:false
+ };
+ r.total=documentTotal(r);db.receipts.push(r);save('Comprobante preparado. Revisalo antes de emitir.');
+ navigate('receipts');setTimeout(()=>action('view-receipt',r.id),0);
+}
+function applyReceiptStock(r){
+ if(r.stockApplied)return true;
+ const shortages=[];
+ for(const i of r.items||[]){
+  if(i.kind!=='product'||!i.refId)continue;
+  const p=byId('products',i.refId),q=num(i.qty);
+  if(p&&num(p.stock)<q)shortages.push((p.name||i.description)+' (stock '+num(p.stock)+', necesita '+q+')');
+ }
+ if(shortages.length){alert('No se puede emitir todavía porque falta stock:\n\n'+shortages.join('\n'));return false}
+ for(const i of r.items||[]){
+  if(i.kind!=='product'||!i.refId)continue;
+  const p=byId('products',i.refId),q=num(i.qty);
+  if(!p||!q)continue;
+  p.stock=num(p.stock)-q;
+  db.stockMovements.push({id:uid(),date:r.date||today(),type:'sale',productId:p.id,qty:-q,reference:r.number,sourceReceiptId:r.id,description:i.description});
+ }
+ r.stockApplied=true;return true;
+}
+function issueReceipt(r){
+ if(!r)return;
+ if(!(r.items||[]).length){alert('Agregá al menos un renglón antes de emitir el comprobante.');return}
+ r.total=documentTotal(r);
+ if(!applyReceiptStock(r))return;
+ r.issuedAt=new Date().toISOString();
+ const o=byId('workOrders',r.workOrderId);if(o&&!['ready','delivered'].includes(o.status))o.status='ready';
+ save('Comprobante emitido. Quedó pendiente de cobro.');
+ setTimeout(()=>action('view-receipt',r.id),0);
+}
+function registerReceiptPayment(r){
+ if(!r?.issuedAt){alert('Primero emití el comprobante.');return}
+ const balance=receiptBalance(r);if(balance<=0){toast('Este comprobante ya está cobrado.');return}
+ openDialog('Registrar cobro',r.number,
+  '<div class="form-grid">'+
+  field('Fecha','date',today(),'date')+
+  field('Importe','amount',balance,'number','min="0.01" step="0.01"')+
+  selectField('Medio','method',[['Efectivo','Efectivo'],['Banco','Banco'],['Mercado Pago','Mercado Pago'],['Tarjeta','Tarjeta'],['Otros','Otros']])+
+  field('Referencia / observación','reference')+
+  '<div class="notice field full">Saldo pendiente actual: <strong>'+money(balance)+'</strong>. Podés registrar un cobro parcial y completar el resto después.</div></div>',
+  f=>{
+   const amount=num(f.get('amount'));if(amount<=0){alert('Ingresá un importe válido.');return false}
+   if(amount>receiptBalance(r)+0.01){alert('El cobro no puede superar el saldo pendiente.');return false}
+   const p={id:uid(),date:f.get('date'),amount,method:f.get('method'),reference:f.get('reference')};
+   r.payments.push(p);
+   db.transactions.push({id:uid(),date:p.date,type:'income',category:'Cobros',description:'Cobro '+r.number+' · '+clientName(r.clientId),amount:p.amount,method:p.method,reference:p.reference||r.number,sourceReceiptId:r.id,paymentId:p.id});
+   save(receiptBalance(r)<=0.01?'Comprobante cobrado.':'Cobro parcial registrado.');
+   return true;
+  }
+ );
+}
+function receiptPdfBlob(r){
+ const jspdf=window.jspdf;if(!jspdf?.jsPDF)throw new Error('No se pudo cargar el generador de PDF');
+ const {jsPDF}=jspdf,doc=new jsPDF({unit:'mm',format:'a4'}),s=db.settings,client=byId('clients',r.clientId),bike=byId('bikes',r.bikeId);
+ let headerX=15;
+ if(s.logoDataUrl&&/^data:image\/(png|jpeg|jpg);/i.test(s.logoDataUrl)){try{const fmt=/png/i.test(s.logoDataUrl)?'PNG':'JPEG';doc.addImage(s.logoDataUrl,fmt,15,12,28,28);headerX=50}catch{}}
+ doc.setFont('helvetica','bold');doc.setFontSize(18);doc.text(s.businessName||'Taller de Motos',headerX,19);
+ doc.setFont('helvetica','normal');doc.setFontSize(9);
+ [s.address,s.phone&&'Tel: '+s.phone,s.email,s.taxId&&'CUIT: '+s.taxId].filter(Boolean).forEach((t,i)=>doc.text(String(t),headerX,25+i*4.5));
+ doc.setDrawColor(180);doc.line(15,45,195,45);
+ doc.setFont('helvetica','bold');doc.setFontSize(15);doc.text('COMPROBANTE NO FISCAL '+(r.number||''),15,56);
+ doc.setFont('helvetica','normal');doc.setFontSize(9);doc.text('Fecha: '+dateLabel(r.date),15,63);
+ doc.text('Cliente: '+(client?.name||'—'),15,69);
+ doc.text('Moto: '+(bike?(bike.brand+' '+bike.model+(bike.plate?' · '+bike.plate:'')):'—'),15,75);
+ let y=85;
+ if(r.workDescription){doc.setFont('helvetica','bold');doc.text('Trabajo realizado',15,y);y+=5;doc.setFont('helvetica','normal');const lines=doc.splitTextToSize(String(r.workDescription),180);doc.text(lines,15,y);y+=lines.length*4.5+5}
+ doc.setFont('helvetica','bold');doc.setFontSize(8);
+ doc.text('Cant.',15,y);doc.text('Descripción',32,y);doc.text('Unitario',145,y,{align:'right'});doc.text('Importe',195,y,{align:'right'});y+=3;doc.line(15,y,195,y);y+=5;
+ doc.setFont('helvetica','normal');doc.setFontSize(8);
+ for(const i of r.items||[]){
+  if(y>260){doc.addPage();y=20}
+  const desc=doc.splitTextToSize(String(i.description||''),100);
+  doc.text(String(num(i.qty||1)),15,y);doc.text(desc,32,y);doc.text(money(i.unitPrice),145,y,{align:'right'});doc.text(money(itemTotal(i)),195,y,{align:'right'});
+  y+=Math.max(1,desc.length)*4.2+2;
+ }
+ doc.line(15,y,195,y);y+=7;doc.setFont('helvetica','bold');doc.setFontSize(12);doc.text('TOTAL: '+money(documentTotal(r)),195,y,{align:'right'});
+ y+=7;doc.setFont('helvetica','normal');doc.setFontSize(9);doc.text('Cobrado: '+money(receiptPaid(r))+'   Saldo: '+money(receiptBalance(r)),15,y);
+ if(r.notes){y+=7;doc.setFont('helvetica','bold');doc.text('Observaciones',15,y);y+=5;doc.setFont('helvetica','normal');const n=doc.splitTextToSize(String(r.notes),180);doc.text(n,15,y)}
+ const footer=String(s.receiptFooter||'COMPROBANTE NO FISCAL').trim();doc.setFontSize(8);doc.text(doc.splitTextToSize(footer,180),15,286);
+ return doc.output('blob');
+}
+function downloadReceiptPdf(r){
+ try{const blob=receiptPdfBlob(r),u=URL.createObjectURL(blob),a=document.createElement('a');a.href=u;a.download=(r.number||'comprobante')+'.pdf';a.click();URL.revokeObjectURL(u);toast('Comprobante generado.')}catch(e){console.error(e);alert('No se pudo generar el comprobante.')}
+}
+async function shareReceipt(r){
+ try{
+  const blob=receiptPdfBlob(r),file=new File([blob],(r.number||'comprobante')+'.pdf',{type:'application/pdf'});
+  const text='Te enviamos el comprobante '+r.number+' por '+money(documentTotal(r))+'.';
+  if(navigator.share&&(!navigator.canShare||navigator.canShare({files:[file]}))){await navigator.share({title:'Comprobante '+r.number,text,files:[file]});return}
+  if(navigator.share){await navigator.share({title:'Comprobante '+r.number,text});return}
+  downloadReceiptPdf(r);
+ }catch(e){if(e?.name!=='AbortError'){console.error(e);alert('No se pudo compartir el comprobante.')}}
 }
 function nextNo(prefix,list){const n=Math.max(0,...list.map(x=>Number(String(x.number||'').replace(/\D/g,''))||0))+1;return `${prefix}-${String(n).padStart(6,'0')}`}
 
