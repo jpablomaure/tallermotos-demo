@@ -80,7 +80,7 @@
   <div id="toast" class="toast"></div>
   <script>
 'use strict';
-const APP_VERSION='0.7.9';
+const APP_VERSION='0.7.10';
 const DATA_SCHEMA_VERSION=6;
 const STORE_KEY='taller_motos_web_v01';
 const MIGRATION_BACKUP_KEY='taller_motos_web_pre_migration_backup';
@@ -347,7 +347,7 @@ function showMore(){
   ['Compras y catálogo',['purchases','services']],
   ['Gestión',['reports','reminders','settings']]
  ];
- openDialog('Más','Navegación',groups.map(g=>'<section style="margin-bottom:14px"><h3 style="margin:0 0 8px">'+g[0]+'</h3><div class="cards">'+g[1].map(key=>{const n=NAV.find(x=>x[0]===key);return n?'<button type="button" class="secondary" data-nav="'+n[0]+'">'+n[1]+' '+n[2]+'</button>':''}).join('')+'</div></section>').join(''),()=>{},false);
+ openDialog('Menú','Navegación',groups.map(g=>'<section style="margin-bottom:14px"><h3 style="margin:0 0 8px">'+g[0]+'</h3><div class="cards">'+g[1].map(key=>{const n=NAV.find(x=>x[0]===key);return n?'<button type="button" class="secondary" data-nav="'+n[0]+'">'+n[1]+' '+n[2]+'</button>':''}).join('')+'</div></section>').join(''),()=>{},false);
 }
 function render(){refreshBusinessIdentity();const fn=views[currentView]||views.dashboard;$('#content').innerHTML=fn();bindView()}
 function bindView(){
