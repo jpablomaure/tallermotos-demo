@@ -80,8 +80,8 @@
   <div id="toast" class="toast"></div>
   <script>
 'use strict';
-const APP_VERSION='0.7.10';
-const DATA_SCHEMA_VERSION=6;
+const APP_VERSION='0.8.0';
+const DATA_SCHEMA_VERSION=7;
 const STORE_KEY='taller_motos_web_v01';
 const MIGRATION_BACKUP_KEY='taller_motos_web_pre_migration_backup';
 const IMPORT_BACKUP_KEY='taller_motos_web_pre_import_backup';
@@ -95,6 +95,19 @@ const DEFAULT_PAYMENT_METHODS=[
  {id:'pm_cheque',name:'Cheque',type:'cheque',active:true},
  {id:'pm_echeq',name:'e-cheq',type:'echeq',active:true},
  {id:'pm_bank',name:'Banco / cuenta bancaria',type:'bank',active:true}
+];
+const DEFAULT_TRANSACTION_CATEGORIES=[
+ {id:'cat_income_services',name:'Servicios / trabajos',type:'income',active:true},
+ {id:'cat_income_products',name:'Venta de productos',type:'income',active:true},
+ {id:'cat_income_collections',name:'Cobros',type:'income',active:true},
+ {id:'cat_income_other',name:'Otros ingresos',type:'income',active:true},
+ {id:'cat_expense_suppliers',name:'Pago a proveedor',type:'expense',active:true},
+ {id:'cat_expense_parts',name:'Repuestos e insumos',type:'expense',active:true},
+ {id:'cat_expense_workshop',name:'Gastos del taller',type:'expense',active:true},
+ {id:'cat_expense_services',name:'Servicios e impuestos',type:'expense',active:true},
+ {id:'cat_expense_payroll',name:'Sueldos',type:'expense',active:true},
+ {id:'cat_expense_owner',name:'Retiro del titular',type:'expense',active:true},
+ {id:'cat_expense_other',name:'Otros egresos',type:'expense',active:true}
 ];
 const $=s=>document.querySelector(s); const $$=s=>[...document.querySelectorAll(s)];
 const uid=()=>crypto.randomUUID?.()||`${Date.now()}-${Math.random().toString(16).slice(2)}`;
@@ -140,7 +153,7 @@ const MOBILE=['dashboard','orders','clients','products','more'];
 
 function seed(){
  const c1=uid(),b1=uid(),s1=uid(),p1=uid(),p2=uid(),sup1=uid(),wo1=uid();
- return {version:APP_VERSION,schemaVersion:DATA_SCHEMA_VERSION,settings:{businessName:'Taller de Motos',currency:'ARS',targetMargin:35,address:'',phone:'',email:'',taxId:'',website:'',instagram:'',logoDataUrl:'',quoteMessageTemplate:'Hola {cliente}, te enviamos el presupuesto {presupuesto} por {total} para tu {moto}. Ante cualquier duda escribinos. Gracias por confiar en {negocio}.',quoteFooter:'Gracias por confiar en nosotros.',receiptFooter:'COMPROBANTE NO FISCAL - Documento interno del taller.',paymentMethods:DEFAULT_PAYMENT_METHODS.map(x=>({...x}))},
+ return {version:APP_VERSION,schemaVersion:DATA_SCHEMA_VERSION,settings:{businessName:'Taller de Motos',currency:'ARS',targetMargin:35,address:'',phone:'',email:'',taxId:'',website:'',instagram:'',logoDataUrl:'',quoteMessageTemplate:'Hola {cliente}, te enviamos el presupuesto {presupuesto} por {total} para tu {moto}. Ante cualquier duda escribinos. Gracias por confiar en {negocio}.',quoteFooter:'Gracias por confiar en nosotros.',receiptFooter:'COMPROBANTE NO FISCAL - Documento interno del taller.',paymentMethods:DEFAULT_PAYMENT_METHODS.map(x=>({...x})),transactionCategories:DEFAULT_TRANSACTION_CATEGORIES.map(x=>({...x}))},
  clients:[{id:c1,name:'Cliente Demo',phone:'2615551212',email:'cliente@demo.com',address:'Mendoza',notes:''}],
  bikes:[{id:b1,clientId:c1,brand:'Honda',model:'Wave 110',plate:'A123BCD',year:2023,currentKm:14520,notes:''}],
  suppliers:[{id:sup1,name:'Repuestos Cuyo',phone:'2614440000',email:'ventas@repuestoscuyo.demo'}],
@@ -158,7 +171,7 @@ function seed(){
 }
 function ensureDataShape(data){
  const d=(data&&typeof data==='object')?data:{};
- d.settings={businessName:'Taller de Motos',currency:'ARS',targetMargin:35,address:'',phone:'',email:'',taxId:'',website:'',instagram:'',logoDataUrl:'',quoteMessageTemplate:'Hola {cliente}, te enviamos el presupuesto {presupuesto} por {total} para tu {moto}. Ante cualquier duda escribinos. Gracias por confiar en {negocio}.',quoteFooter:'Gracias por confiar en nosotros.',receiptFooter:'COMPROBANTE NO FISCAL - Documento interno del taller.',paymentMethods:DEFAULT_PAYMENT_METHODS.map(x=>({...x})),...(d.settings||{})}; if(!Array.isArray(d.settings.paymentMethods)||!d.settings.paymentMethods.length)d.settings.paymentMethods=DEFAULT_PAYMENT_METHODS.map(x=>({...x}));
+ d.settings={businessName:'Taller de Motos',currency:'ARS',targetMargin:35,address:'',phone:'',email:'',taxId:'',website:'',instagram:'',logoDataUrl:'',quoteMessageTemplate:'Hola {cliente}, te enviamos el presupuesto {presupuesto} por {total} para tu {moto}. Ante cualquier duda escribinos. Gracias por confiar en {negocio}.',quoteFooter:'Gracias por confiar en nosotros.',receiptFooter:'COMPROBANTE NO FISCAL - Documento interno del taller.',paymentMethods:DEFAULT_PAYMENT_METHODS.map(x=>({...x})),transactionCategories:DEFAULT_TRANSACTION_CATEGORIES.map(x=>({...x})),...(d.settings||{})}; if(!Array.isArray(d.settings.paymentMethods)||!d.settings.paymentMethods.length)d.settings.paymentMethods=DEFAULT_PAYMENT_METHODS.map(x=>({...x})); if(!Array.isArray(d.settings.transactionCategories)||!d.settings.transactionCategories.length)d.settings.transactionCategories=DEFAULT_TRANSACTION_CATEGORIES.map(x=>({...x}));
  for(const k of ['clients','bikes','suppliers','products','services','purchases','workOrders','quotes','receipts','transactions','serviceRecords','stockMovements']){
    if(!Array.isArray(d[k]))d[k]=[];
  }
@@ -195,6 +208,10 @@ function migrateData(raw){
  if(v<6){
    if(!Array.isArray(d.settings.paymentMethods)||!d.settings.paymentMethods.length)d.settings.paymentMethods=DEFAULT_PAYMENT_METHODS.map(x=>({...x}));
    v=6;
+ }
+ if(v<7){
+   if(!Array.isArray(d.settings.transactionCategories)||!d.settings.transactionCategories.length)d.settings.transactionCategories=DEFAULT_TRANSACTION_CATEGORIES.map(x=>({...x}));
+   v=7;
  }
  d.schemaVersion=v;
  d.version=APP_VERSION;
@@ -380,7 +397,7 @@ quotes(){return `<div class="hero-row"><div><h2>Presupuestos</h2><p class="muted
 cash(){const m=monthKey();const tx=db.transactions.filter(t=>t.date?.startsWith(m));const inc=tx.filter(t=>t.type==='income').reduce((s,t)=>s+num(t.amount),0),exp=tx.filter(t=>t.type==='expense').reduce((s,t)=>s+num(t.amount),0);return `<div class="hero-row"><div><h2>Caja y movimientos</h2><p class="muted small">Refleja dinero efectivamente cobrado o pagado; no confunde ventas con caja.</p></div><div class="hero-actions"><button class="secondary" data-action="owner-draw">Retiro / sueldo</button><button data-action="new-transaction">+ Movimiento</button></div></div><div class="metrics"><div class="metric"><span>Ingresos del mes</span><strong>${money(inc)}</strong></div><div class="metric"><span>Egresos del mes</span><strong>${money(exp)}</strong></div><div class="metric primary"><span>Flujo neto</span><strong>${money(inc-exp)}</strong></div></div><section class="panel">${txTable(db.transactions.slice().sort((a,b)=>b.date.localeCompare(a.date)))}</section>`},
  reports(){const r=reportSnapshot();return `<div class="hero-row"><div><h2>Informes de gestión</h2><p class="muted small">Ventas, caja, deudas y comportamiento histórico del taller.</p></div></div><div class="metrics"><div class="metric"><span>Facturado mes</span><strong>${money(r.billedMonth)}</strong></div><div class="metric"><span>Cobrado mes</span><strong>${money(r.cashIn)}</strong></div><div class="metric"><span>A cobrar</span><strong>${money(r.receivable)}</strong></div><div class="metric"><span>A pagar</span><strong>${money(r.payable)}</strong></div><div class="metric"><span>Compras mes</span><strong>${money(r.purchasesMonth)}</strong></div><div class="metric primary"><span>Flujo caja mes</span><strong>${money(r.cashIn-r.cashOut)}</strong></div></div><div class="grid-2"><section class="panel"><div class="panel-head"><h3>Clientes que dejaron de venir</h3></div>${r.lapsed.length?r.lapsed.map(x=>`<div class="kpi-line"><div><strong>${esc(x.name)}</strong><div class="small muted">Última visita: ${dateLabel(x.last)} · hace ${x.daysSince} días · antes volvía cada ~${x.avg} días</div></div><span class="badge warn">${x.visits} visitas</span></div>`).join(''):'<div class="empty">No hay clientes con al menos 3 visitas que estén fuera de su frecuencia habitual.</div>'}</section><section class="panel"><div class="panel-head"><h3>Situación financiera</h3></div><div class="kpi-line"><span>Cuentas por cobrar</span><strong>${money(r.receivable)}</strong></div><div class="kpi-line"><span>Cuentas por pagar</span><strong>${money(r.payable)}</strong></div><div class="kpi-line"><span>Retiros del titular este mes</span><strong>${money(r.withdrawals)}</strong></div><div class="kpi-line"><span>Egresos de caja este mes</span><strong>${money(r.cashOut)}</strong></div></section></div><div class="grid-3">${rankingHtml('Clientes con más visitas',r.topClients)}${rankingHtml('Motos más atendidas',r.topBikes)}${rankingHtml('Servicios más realizados',r.topServices)}</div><div class="grid-2"><section class="panel"><div class="panel-head"><h3>Quién debe al taller</h3></div>${(db.receipts||[]).filter(x=>x.issuedAt&&receiptBalance(x)>0).sort((a,b)=>receiptBalance(b)-receiptBalance(a)).map(x=>`<div class="kpi-line"><div><strong>${esc(clientName(x.clientId))}</strong><div class="small muted">${esc(x.number)} · ${dateLabel(x.date)}</div></div><strong>${money(receiptBalance(x))}</strong></div>`).join('')||'<div class="empty">No hay saldos pendientes de clientes.</div>'}</section><section class="panel"><div class="panel-head"><h3>A quién debe el taller</h3></div>${(db.purchases||[]).filter(x=>purchaseBalance(x)>0).sort((a,b)=>purchaseBalance(b)-purchaseBalance(a)).map(x=>`<div class="kpi-line"><div><strong>${esc(supplierName(x.supplierId))}</strong><div class="small muted">${esc(x.reference||'Sin referencia')} · ${dateLabel(x.date)}</div></div><strong>${money(purchaseBalance(x))}</strong></div>`).join('')||'<div class="empty">No hay saldos pendientes con proveedores.</div>'}</section></div>`},
 reminders(){const due=db.serviceRecords.filter(r=>!r.closed).sort((a,b)=>(a.nextDate||'9999').localeCompare(b.nextDate||'9999'));return `<div class="hero-row"><div><h2>Avisos de mantenimiento</h2><p class="muted small">Por fecha y kilometraje, lo que ocurra primero.</p></div></div><div class="cards">${due.map(r=>`<article class="card"><h3>${esc(r.description)}</h3><p>${esc(clientName(r.clientId))} · ${esc(bikeName(r.bikeId))}</p><p>Próxima fecha: <strong>${dateLabel(r.nextDate)||'—'}</strong><br>Próximos km: <strong>${r.nextKm?Number(r.nextKm).toLocaleString('es-AR')+' km':'—'}</strong></p><div class="card-footer"><span class="badge warn">Pendiente</span><button data-action="whatsapp-reminder" data-id="${r.id}">WhatsApp</button></div></article>`).join('')||'<div class="empty">No hay avisos pendientes.</div>'}</div>`},
- settings(){const s=db.settings;return `<div class="hero-row"><div><h2>Configuración</h2><p class="muted small">Configurá la identidad del taller, los textos que recibe el cliente y el traspaso manual de datos entre equipos.</p></div></div><section class="panel"><div class="panel-head"><h3>Datos del negocio</h3><button data-action="edit-business">Editar</button></div><div class="business-summary">${s.logoDataUrl?`<img class="business-logo-preview" src="${esc(s.logoDataUrl)}" alt="Logo">`:`<div class="brand-mark">TM</div>`}<div><strong>${esc(s.businessName||'Taller de Motos')}</strong><div class="small muted">${esc([s.address,s.phone,s.email].filter(Boolean).join(' · ')||'Sin datos de contacto cargados')}</div></div></div></section><section class="panel"><div class="panel-head"><h3>Personalización</h3><button data-action="edit-personalization">Editar</button></div><p class="small muted">Mensajes que recibe el cliente y textos de los documentos.</p><div class="kpi-line"><span>Mensaje de presupuesto</span><strong>${esc((s.quoteMessageTemplate||'Sin mensaje configurado').slice(0,80))}${(s.quoteMessageTemplate||'').length>80?'…':''}</strong></div></section><div class="grid-2"><section class="panel"><div class="panel-head"><h3>Aplicación</h3></div><div class="kpi-line"><span>Versión instalada</span><strong>${APP_VERSION}</strong></div><div class="kpi-line"><span>Actualizaciones</span><strong>Automáticas con aviso</strong></div><div class="kpi-line"><span>Esquema de datos</span><strong>${DATA_SCHEMA_VERSION}</strong></div><div class="kpi-line"><span>Destino</span><strong>taller.mymcontable.com.ar</strong></div><div class="kpi-line"><span>Modo</span><span class="badge warn">Datos locales</span></div></section><section class="panel"><div class="panel-head"><h3>Pasar datos a otro equipo</h3></div><p class="small muted">Exportar datos abre el menú Compartir del teléfono para elegir WhatsApp, correo, Drive u otra app compatible. Si el equipo no permite compartir el archivo directamente, lo descarga. En el otro equipo elegí Importar datos. Antes de importar, se guarda automáticamente la copia local anterior.</p><div class="hero-actions"><button data-action="export-data">Exportar datos</button><button class="secondary" data-action="import-data">Importar datos</button></div></section></div><section class="panel"><div class="panel-head"><h3>Formas de cobro y pago</h3><button data-action="add-payment-method">+ Agregar</button></div><p class="small muted">Podés distinguir cada banco, billetera, tarjeta, cheque o e-cheq. Los medios desactivados dejan de aparecer en nuevos movimientos pero conservan el historial.</p>${(s.paymentMethods||[]).map(pm=>`<div class="kpi-line"><div><strong>${esc(pm.name)}</strong><div class="small muted">${esc(paymentTypeLabel(pm.type))}</div></div><div class="table-actions"><span class="badge ${pm.active!==false?'ok':''}">${pm.active!==false?'Activo':'Inactivo'}</span><button class="secondary" data-action="edit-payment-method" data-id="${pm.id}">Editar</button><button class="ghost" data-action="toggle-payment-method" data-id="${pm.id}">${pm.active!==false?'Desactivar':'Activar'}</button></div></div>`).join('')||'<div class="empty">Sin medios configurados.</div>'}</section><section class="panel"><div class="panel-head"><h3>Importación desde Excel</h3></div><p class="small muted">Descargá una plantilla con Clientes, Motos y Artículos. Podés completar sólo las pestañas que necesites; las vacías se ignoran. Las motos se relacionan con su cliente mediante cliente_codigo.</p><div class="hero-actions"><button data-action="download-import-template">Descargar plantilla</button><button class="secondary" data-action="import-workbook">Importar plantilla</button></div></section><section class="panel"><div class="panel-head"><h3>Control de esta copia</h3></div>${transferInfoHtml()}</section><section class="panel"><div class="panel-head"><h3>Herramientas</h3></div><div class="hero-actions"><button class="secondary" data-action="reset-demo">Restablecer demo</button></div></section>`}
+ settings(){const s=db.settings;return `<div class="hero-row"><div><h2>Configuración</h2><p class="muted small">Configurá la identidad del taller, los textos que recibe el cliente y el traspaso manual de datos entre equipos.</p></div></div><section class="panel"><div class="panel-head"><h3>Datos del negocio</h3><button data-action="edit-business">Editar</button></div><div class="business-summary">${s.logoDataUrl?`<img class="business-logo-preview" src="${esc(s.logoDataUrl)}" alt="Logo">`:`<div class="brand-mark">TM</div>`}<div><strong>${esc(s.businessName||'Taller de Motos')}</strong><div class="small muted">${esc([s.address,s.phone,s.email].filter(Boolean).join(' · ')||'Sin datos de contacto cargados')}</div></div></div></section><section class="panel"><div class="panel-head"><h3>Personalización</h3><button data-action="edit-personalization">Editar</button></div><p class="small muted">Mensajes que recibe el cliente y textos de los documentos.</p><div class="kpi-line"><span>Mensaje de presupuesto</span><strong>${esc((s.quoteMessageTemplate||'Sin mensaje configurado').slice(0,80))}${(s.quoteMessageTemplate||'').length>80?'…':''}</strong></div></section><div class="grid-2"><section class="panel"><div class="panel-head"><h3>Aplicación</h3></div><div class="kpi-line"><span>Versión instalada</span><strong>${APP_VERSION}</strong></div><div class="kpi-line"><span>Actualizaciones</span><strong>Automáticas con aviso</strong></div><div class="kpi-line"><span>Esquema de datos</span><strong>${DATA_SCHEMA_VERSION}</strong></div><div class="kpi-line"><span>Destino</span><strong>taller.mymcontable.com.ar</strong></div><div class="kpi-line"><span>Modo</span><span class="badge warn">Datos locales</span></div></section><section class="panel"><div class="panel-head"><h3>Pasar datos a otro equipo</h3></div><p class="small muted">Exportar datos abre el menú Compartir del teléfono para elegir WhatsApp, correo, Drive u otra app compatible. Si el equipo no permite compartir el archivo directamente, lo descarga. En el otro equipo elegí Importar datos. Antes de importar, se guarda automáticamente la copia local anterior.</p><div class="hero-actions"><button data-action="export-data">Exportar datos</button><button class="secondary" data-action="import-data">Importar datos</button></div></section></div><section class="panel"><div class="panel-head"><h3>Categorías de ingresos y egresos</h3><button data-action="add-transaction-category">+ Agregar</button></div><p class="small muted">Se usan en Caja e Informes. Podés agregar, editar o desactivar categorías sin perder el historial.</p><div class="grid-2"><div><h4>Ingresos</h4>${(s.transactionCategories||[]).filter(x=>x.type==='income').map(cat=>`<div class="kpi-line"><div><strong>${esc(cat.name)}</strong></div><div class="table-actions"><span class="badge ${cat.active!==false?'ok':''}">${cat.active!==false?'Activa':'Inactiva'}</span><button class="secondary" data-action="edit-transaction-category" data-id="${cat.id}">Editar</button><button class="ghost" data-action="toggle-transaction-category" data-id="${cat.id}">${cat.active!==false?'Desactivar':'Activar'}</button></div></div>`).join('')}</div><div><h4>Egresos</h4>${(s.transactionCategories||[]).filter(x=>x.type==='expense').map(cat=>`<div class="kpi-line"><div><strong>${esc(cat.name)}</strong></div><div class="table-actions"><span class="badge ${cat.active!==false?'ok':''}">${cat.active!==false?'Activa':'Inactiva'}</span><button class="secondary" data-action="edit-transaction-category" data-id="${cat.id}">Editar</button><button class="ghost" data-action="toggle-transaction-category" data-id="${cat.id}">${cat.active!==false?'Desactivar':'Activar'}</button></div></div>`).join('')}</div></div><div class="hero-actions" style="margin-top:12px"><button class="secondary" data-action="export-categories">Exportar categorías</button><button class="secondary" data-action="import-categories">Importar categorías</button></div></section><section class="panel"><div class="panel-head"><h3>Formas de cobro y pago</h3><button data-action="add-payment-method">+ Agregar</button></div><p class="small muted">Podés distinguir cada banco, billetera, tarjeta, cheque o e-cheq. Los medios desactivados dejan de aparecer en nuevos movimientos pero conservan el historial.</p>${(s.paymentMethods||[]).map(pm=>`<div class="kpi-line"><div><strong>${esc(pm.name)}</strong><div class="small muted">${esc(paymentTypeLabel(pm.type))}</div></div><div class="table-actions"><span class="badge ${pm.active!==false?'ok':''}">${pm.active!==false?'Activo':'Inactivo'}</span><button class="secondary" data-action="edit-payment-method" data-id="${pm.id}">Editar</button><button class="ghost" data-action="toggle-payment-method" data-id="${pm.id}">${pm.active!==false?'Desactivar':'Activar'}</button></div></div>`).join('')||'<div class="empty">Sin medios configurados.</div>'}</section><section class="panel"><div class="panel-head"><h3>Importación desde Excel</h3></div><p class="small muted">Descargá una plantilla con Clientes, Motos y Artículos. Podés completar sólo las pestañas que necesites; las vacías se ignoran. Las motos se relacionan con su cliente mediante cliente_codigo.</p><div class="hero-actions"><button data-action="download-import-template">Descargar plantilla</button><button class="secondary" data-action="import-workbook">Importar plantilla</button></div></section><section class="panel"><div class="panel-head"><h3>Control de esta copia</h3></div>${transferInfoHtml()}</section><section class="panel"><div class="panel-head"><h3>Herramientas</h3></div><div class="hero-actions"><button class="secondary" data-action="reset-demo">Restablecer demo</button></div></section>`}
 };
 
 function txTable(rows){return `<div class="table-wrap"><table><thead><tr><th>Fecha</th><th>Tipo</th><th>Categoría</th><th>Descripción</th><th>Medio</th><th>Importe</th></tr></thead><tbody>${rows.map(t=>`<tr><td>${dateLabel(t.date)}</td><td><span class="badge ${t.type==='income'?'ok':'danger'}">${t.type==='income'?'Ingreso':'Gasto'}</span></td><td>${esc(t.category)}</td><td>${esc(t.description)}</td><td>${esc(t.method||'—')}</td><td class="money ${t.type==='income'?'positive':'negative'}">${t.type==='income'?'+':'−'} ${money(t.amount)}</td></tr>`).join('')||'<tr><td colspan="6" class="empty">Sin movimientos</td></tr>'}</tbody></table></div>`}
@@ -508,6 +525,7 @@ function downloadImportTemplate(){
   ['Clientes: cliente_codigo identifica de forma única a cada cliente. Ej.: CLI001.'],
   ['Motos: cliente_codigo vincula la moto con su cliente. moto_codigo identifica la moto.'],
   ['Artículos: codigo identifica de forma única al artículo.'],
+  ['Categorías: tipo puede ser ingreso o egreso. La pestaña es opcional.'],
   ['Si un código ya existe en el sistema, se avisa y se actualiza; no se duplica.'],
   ['Si un código aparece repetido dentro del mismo Excel, la importación se detiene para que lo corrijas.'],
   ['También se avisan posibles duplicados por teléfono/email, patente o código de barras.']
@@ -516,6 +534,7 @@ function downloadImportTemplate(){
  XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet([['cliente_codigo','nombre','telefono','email','domicilio','notas']]),'Clientes');
  XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet([['moto_codigo','cliente_codigo','marca','modelo','patente','anio','kilometraje','notas']]),'Motos');
  XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet([['codigo','codigo_barras','descripcion','marca','categoria','stock','stock_minimo','ultimo_costo','costo_promedio','precio_venta']]),'Articulos');
+ XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet([['tipo','categoria','activo']]),'Categorias');
  XLSX.writeFile(wb,'plantilla-importacion-taller-motos.xlsx');
  toast('Plantilla descargada.');
 }
@@ -541,10 +560,11 @@ function importWorkbook(){
   try{
    const buf=await file.arrayBuffer(),wb=XLSX.read(buf,{type:'array'});
    const rows=name=>wb.Sheets[name]?XLSX.utils.sheet_to_json(wb.Sheets[name],{defval:''}):[];
-   const clientsRows=rows('Clientes'),bikesRows=rows('Motos'),productsRows=rows('Articulos');
-   if(!clientsRows.length&&!bikesRows.length&&!productsRows.length){alert('La plantilla no tiene filas para importar.');return}
+   const clientsRows=rows('Clientes'),bikesRows=rows('Motos'),productsRows=rows('Articulos'),categoriesRows=rows('Categorias');
+   if(!clientsRows.length&&!bikesRows.length&&!productsRows.length&&!categoriesRows.length){alert('La plantilla no tiene filas para importar.');return}
 
    const errors=[],warnings=[];
+   errors.push(...validateCategoryRows(categoriesRows));
    for(const d of duplicateValues(clientsRows,'cliente_codigo'))errors.push('Cliente repetido dentro del Excel: '+d);
    for(const d of duplicateValues(bikesRows,'moto_codigo'))errors.push('Moto repetida dentro del Excel: '+d);
    for(const d of duplicateValues(productsRows,'codigo'))errors.push('Artículo repetido dentro del Excel: '+d);
@@ -592,6 +612,7 @@ function importWorkbook(){
    if(clientsRows.length)parts.push(clientsRows.length+' cliente(s)');
    if(bikesRows.length)parts.push(bikesRows.length+' moto(s)');
    if(productsRows.length)parts.push(productsRows.length+' artículo(s)');
+   if(categoriesRows.length)parts.push(categoriesRows.length+' categoría(s)');
    const summary=parts.join(', ');
    let msg='Se van a importar/actualizar '+summary+'.';
    if(warnings.length)msg+='\n\nAvisos:\n'+warnings.slice(0,12).join('\n')+(warnings.length>12?'\n...y '+(warnings.length-12)+' aviso(s) más.':'');
@@ -624,6 +645,7 @@ function importWorkbook(){
     if(x)Object.assign(x,vals);else{x={id:uid(),...vals};db.products.push(x);byProductCode.set(code,x)}
    }
 
+   if(categoriesRows.length)applyCategoryRows(categoriesRows);
    save('Importación completada.');
    alert('Importación terminada correctamente.\n\n'+summary);
   }catch(e){
@@ -849,6 +871,63 @@ function consumeOrderStock(o){
  o.stockApplied=true;
  return true;
 }
+function transactionCategoryOptions(type,includeInactive=false){
+ const list=(db.settings.transactionCategories||[]).filter(x=>(includeInactive||x.active!==false)&&x.type===type);
+ return list.map(x=>[x.name,x.name]);
+}
+function categoryTypeLabel(t){return t==='income'?'Ingreso':'Egreso'}
+function categoryBool(v){
+ const s=String(v??'').trim().toLowerCase();
+ return !['0','no','false','inactivo','n'].includes(s);
+}
+function exportCategoriesWorkbook(){
+ if(!window.XLSX){alert('No se pudo cargar el módulo de Excel.');return}
+ const rows=[['tipo','categoria','activo'],...(db.settings.transactionCategories||[]).map(x=>[x.type==='income'?'ingreso':'egreso',x.name,x.active!==false?'si':'no'])];
+ const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(rows),'Categorias');
+ XLSX.writeFile(wb,'categorias-taller-motos.xlsx');toast('Categorías exportadas.');
+}
+function validateCategoryRows(rows){
+ const errors=[],seen=new Set();
+ rows.forEach((r,i)=>{
+   const rawType=cleanCell(r.tipo).toLowerCase(),name=cleanCell(r.categoria);
+   const type=['ingreso','income'].includes(rawType)?'income':['egreso','gasto','expense'].includes(rawType)?'expense':'';
+   if(!type)errors.push('Categorías fila '+(i+2)+': tipo debe ser ingreso o egreso');
+   if(!name)errors.push('Categorías fila '+(i+2)+': falta categoria');
+   const key=type+'|'+name.toLowerCase();
+   if(type&&name&&seen.has(key))errors.push('Categoría repetida dentro del Excel: '+name+' ('+categoryTypeLabel(type)+')');
+   if(type&&name)seen.add(key);
+ });
+ return errors;
+}
+function applyCategoryRows(rows){
+ const current=db.settings.transactionCategories||[];
+ for(const r of rows){
+   const rawType=cleanCell(r.tipo).toLowerCase(),type=['ingreso','income'].includes(rawType)?'income':'expense',name=cleanCell(r.categoria);
+   let x=current.find(y=>y.type===type&&String(y.name).trim().toLowerCase()===name.toLowerCase());
+   const active=categoryBool(r.activo);
+   if(x){x.name=name;x.active=active}else current.push({id:uid(),name,type,active});
+ }
+ db.settings.transactionCategories=current;
+}
+function importCategoriesWorkbook(){
+ if(!window.XLSX){alert('No se pudo cargar el módulo de Excel.');return}
+ const input=document.createElement('input');input.type='file';input.accept='.xlsx,.xls';
+ input.onchange=async()=>{
+   const file=input.files?.[0];if(!file)return;
+   try{
+     const wb=XLSX.read(await file.arrayBuffer(),{type:'array'}),sheet=wb.Sheets.Categorias||wb.Sheets[wb.SheetNames[0]];
+     if(!sheet)throw new Error('El archivo no contiene una hoja de categorías');
+     const rows=XLSX.utils.sheet_to_json(sheet,{defval:''});
+     if(!rows.length){alert('No hay categorías para importar.');return}
+     const errors=validateCategoryRows(rows);if(errors.length){alert('No se importó nada.\n\n'+errors.join('\n'));return}
+     const existing=new Set((db.settings.transactionCategories||[]).map(x=>x.type+'|'+String(x.name).trim().toLowerCase()));
+     const updates=rows.filter(r=>{const rt=cleanCell(r.tipo).toLowerCase(),t=['ingreso','income'].includes(rt)?'income':'expense';return existing.has(t+'|'+cleanCell(r.categoria).toLowerCase())}).length;
+     if(!confirm('Se importarán '+rows.length+' categoría(s). '+updates+' existente(s) se actualizarán. ¿Continuar?'))return;
+     applyCategoryRows(rows);save('Categorías importadas.');
+   }catch(e){console.error(e);alert('No se pudieron importar las categorías.\n\n'+(e?.message||'Archivo inválido.'))}
+ };
+ input.click();
+}
 function paymentMethodOptions(includeInactive=false){
  const list=(db.settings.paymentMethods||[]).filter(x=>includeInactive||x.active!==false);
  return list.map(x=>[x.name,x.name]);
@@ -1045,6 +1124,24 @@ function action(a,id){
   '</div>',
   fd=>{s.quoteMessageTemplate=fd.get('quoteMessageTemplate');s.quoteFooter=fd.get('quoteFooter');s.receiptFooter=fd.get('receiptFooter');save('Personalización guardada.');return true}
  );return}
+ if(a==='add-transaction-category'||a==='edit-transaction-category'){
+  const cat=a==='edit-transaction-category'?(db.settings.transactionCategories||[]).find(x=>x.id===id):null;
+  openDialog(cat?'Editar categoría':'Nueva categoría','Caja',
+   '<div class="form-grid">'+
+   field('Nombre','name',cat?.name||'','text','required')+
+   selectField('Tipo','type',[['income','Ingreso'],['expense','Egreso']],cat?.type||'expense')+
+   '</div>',
+   fd=>{
+    const name=String(fd.get('name')||'').trim(),type=fd.get('type');if(!name)return false;
+    const dup=(db.settings.transactionCategories||[]).find(x=>x.id!==cat?.id&&x.type===type&&String(x.name).trim().toLowerCase()===name.toLowerCase());
+    if(dup){alert('Ya existe esa categoría para '+categoryTypeLabel(type).toLowerCase()+'.');return false}
+    if(cat){cat.name=name;cat.type=type}else db.settings.transactionCategories.push({id:uid(),name,type,active:true});
+    save('Categoría guardada.');return true;
+   }
+  );return}
+ if(a==='toggle-transaction-category'){const cat=(db.settings.transactionCategories||[]).find(x=>x.id===id);if(!cat)return;const active=(db.settings.transactionCategories||[]).filter(x=>x.type===cat.type&&x.active!==false).length;if(cat.active!==false&&active<=1){alert('Debe quedar al menos una categoría activa de '+categoryTypeLabel(cat.type).toLowerCase()+'.');return}cat.active=cat.active===false;save(cat.active?'Categoría activada.':'Categoría desactivada.');return}
+ if(a==='export-categories'){exportCategoriesWorkbook();return}
+ if(a==='import-categories'){importCategoriesWorkbook();return}
  if(a==='add-payment-method'||a==='edit-payment-method'){
   const pm=a==='edit-payment-method'?(db.settings.paymentMethods||[]).find(x=>x.id===id):null;
   openDialog(pm?'Editar forma de pago':'Nueva forma de pago','Configuración',
@@ -1234,7 +1331,25 @@ function action(a,id){
  if(a==='collect-receipt'){const r=byId('receipts',id);if(r)registerReceiptPayment(r);return}
  if(a==='receipt-pdf'){const r=byId('receipts',id);if(r)downloadReceiptPdf(r);return}
  if(a==='receipt-share'){const r=byId('receipts',id);if(r)shareReceipt(r);return}
- if(a==='new-transaction'){openDialog('Nuevo movimiento','Caja',`<div class="form-grid">${field('Fecha','date',today(),'date')}${selectField('Tipo','type',[['income','Ingreso'],['expense','Gasto']])}${field('Categoría','category','','text','required')}${field('Descripción','description','','text','required')}${field('Importe','amount','','number','min="0.01" step="0.01"')}${selectField('Medio','method',paymentMethodOptions())}${field('Referencia','reference')}</div>`,f=>{db.transactions.push({id:uid(),date:f.get('date'),type:f.get('type'),category:f.get('category'),description:f.get('description'),amount:num(f.get('amount')),method:f.get('method'),reference:f.get('reference')});save('Movimiento registrado.')});return}
+ if(a==='new-transaction'){
+  openDialog('Nuevo movimiento','Caja',
+   '<div class="form-grid">'+
+   field('Fecha','date',today(),'date')+
+   selectField('Tipo','type',[['income','Ingreso'],['expense','Egreso']],'income')+
+   '<label class="field"><span>Categoría</span><select name="category" id="transactionCategorySelect"></select></label>'+
+   field('Descripción','description','','text','required')+
+   field('Importe','amount','','number','min="0.01" step="0.01"')+
+   selectField('Medio','method',paymentMethodOptions())+
+   field('Referencia','reference')+
+   '</div>',
+   fd=>{db.transactions.push({id:uid(),date:fd.get('date'),type:fd.get('type'),category:fd.get('category'),description:fd.get('description'),amount:num(fd.get('amount')),method:fd.get('method'),reference:fd.get('reference')});save('Movimiento registrado.');return true}
+  );
+  setTimeout(()=>{
+   const typeEl=$('#dialogForm [name="type"]'),catEl=$('#transactionCategorySelect');
+   const fill=()=>{const opts=transactionCategoryOptions(typeEl.value);catEl.innerHTML=opts.map(o=>'<option value="'+esc(o[0])+'">'+esc(o[1])+'</option>').join('')};
+   if(typeEl&&catEl){fill();typeEl.onchange=fill}
+  },0);
+  return}
  if(a==='owner-draw'){
   openDialog('Retiro / sueldo del titular','Caja',
    '<div class="form-grid">'+
