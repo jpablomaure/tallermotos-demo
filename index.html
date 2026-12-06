@@ -74,12 +74,22 @@
   <div id="toast" class="toast"></div>
   <script>
 'use strict';
-const APP_VERSION='0.5.0';
-const DATA_SCHEMA_VERSION=5;
+const APP_VERSION='0.6.0';
+const DATA_SCHEMA_VERSION=6;
 const STORE_KEY='taller_motos_web_v01';
 const MIGRATION_BACKUP_KEY='taller_motos_web_pre_migration_backup';
 const IMPORT_BACKUP_KEY='taller_motos_web_pre_import_backup';
 const TRANSFER_META_KEY='taller_motos_web_transfer_meta';
+const DEFAULT_PAYMENT_METHODS=[
+ {id:'pm_cash',name:'Efectivo',type:'cash',active:true},
+ {id:'pm_transfer',name:'Transferencia',type:'transfer',active:true},
+ {id:'pm_mp',name:'Mercado Pago',type:'wallet',active:true},
+ {id:'pm_debit',name:'Tarjeta de débito',type:'card',active:true},
+ {id:'pm_credit',name:'Tarjeta de crédito',type:'card',active:true},
+ {id:'pm_cheque',name:'Cheque',type:'cheque',active:true},
+ {id:'pm_echeq',name:'e-cheq',type:'echeq',active:true},
+ {id:'pm_bank',name:'Banco / cuenta bancaria',type:'bank',active:true}
+];
 const $=s=>document.querySelector(s); const $$=s=>[...document.querySelectorAll(s)];
 const uid=()=>crypto.randomUUID?.()||`${Date.now()}-${Math.random().toString(16).slice(2)}`;
 const today=()=>new Date().toISOString().slice(0,10);
@@ -124,7 +134,7 @@ const MOBILE=['dashboard','orders','products','cash','more'];
 
 function seed(){
  const c1=uid(),b1=uid(),s1=uid(),p1=uid(),p2=uid(),sup1=uid(),wo1=uid();
- return {version:APP_VERSION,schemaVersion:DATA_SCHEMA_VERSION,settings:{businessName:'Taller de Motos',currency:'ARS',targetMargin:35,address:'',phone:'',email:'',taxId:'',website:'',instagram:'',logoDataUrl:'',quoteMessageTemplate:'Hola {cliente}, te enviamos el presupuesto {presupuesto} por {total} para tu {moto}. Ante cualquier duda escribinos. Gracias por confiar en {negocio}.',quoteFooter:'Gracias por confiar en nosotros.',receiptFooter:'COMPROBANTE NO FISCAL - Documento interno del taller.'},
+ return {version:APP_VERSION,schemaVersion:DATA_SCHEMA_VERSION,settings:{businessName:'Taller de Motos',currency:'ARS',targetMargin:35,address:'',phone:'',email:'',taxId:'',website:'',instagram:'',logoDataUrl:'',quoteMessageTemplate:'Hola {cliente}, te enviamos el presupuesto {presupuesto} por {total} para tu {moto}. Ante cualquier duda escribinos. Gracias por confiar en {negocio}.',quoteFooter:'Gracias por confiar en nosotros.',receiptFooter:'COMPROBANTE NO FISCAL - Documento interno del taller.',paymentMethods:DEFAULT_PAYMENT_METHODS.map(x=>({...x}))},
  clients:[{id:c1,name:'Cliente Demo',phone:'2615551212',email:'cliente@demo.com',address:'Mendoza',notes:''}],
  bikes:[{id:b1,clientId:c1,brand:'Honda',model:'Wave 110',plate:'A123BCD',year:2023,currentKm:14520,notes:''}],
  suppliers:[{id:sup1,name:'Repuestos Cuyo',phone:'2614440000',email:'ventas@repuestoscuyo.demo'}],
@@ -142,7 +152,7 @@ function seed(){
 }
 function ensureDataShape(data){
  const d=(data&&typeof data==='object')?data:{};
- d.settings={businessName:'Taller de Motos',currency:'ARS',targetMargin:35,address:'',phone:'',email:'',taxId:'',website:'',instagram:'',logoDataUrl:'',quoteMessageTemplate:'Hola {cliente}, te enviamos el presupuesto {presupuesto} por {total} para tu {moto}. Ante cualquier duda escribinos. Gracias por confiar en {negocio}.',quoteFooter:'Gracias por confiar en nosotros.',...(d.settings||{})};
+ d.settings={businessName:'Taller de Motos',currency:'ARS',targetMargin:35,address:'',phone:'',email:'',taxId:'',website:'',instagram:'',logoDataUrl:'',quoteMessageTemplate:'Hola {cliente}, te enviamos el presupuesto {presupuesto} por {total} para tu {moto}. Ante cualquier duda escribinos. Gracias por confiar en {negocio}.',quoteFooter:'Gracias por confiar en nosotros.',receiptFooter:'COMPROBANTE NO FISCAL - Documento interno del taller.',paymentMethods:DEFAULT_PAYMENT_METHODS.map(x=>({...x})),...(d.settings||{})}; if(!Array.isArray(d.settings.paymentMethods)||!d.settings.paymentMethods.length)d.settings.paymentMethods=DEFAULT_PAYMENT_METHODS.map(x=>({...x}));
  for(const k of ['clients','bikes','suppliers','products','services','purchases','workOrders','quotes','receipts','transactions','serviceRecords','stockMovements']){
    if(!Array.isArray(d[k]))d[k]=[];
  }
@@ -175,6 +185,10 @@ function migrateData(raw){
    for(const o of d.workOrders||[]){if(!Array.isArray(o.items))o.items=[];if(typeof o.stockApplied!=='boolean')o.stockApplied=false}
    for(const r of d.receipts||[]){if(!Array.isArray(r.items))r.items=[];if(!Array.isArray(r.payments))r.payments=[]}
    v=5;
+ }
+ if(v<6){
+   if(!Array.isArray(d.settings.paymentMethods)||!d.settings.paymentMethods.length)d.settings.paymentMethods=DEFAULT_PAYMENT_METHODS.map(x=>({...x}));
+   v=6;
  }
  d.schemaVersion=v;
  d.version=APP_VERSION;
