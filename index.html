@@ -80,7 +80,7 @@
   <div id="toast" class="toast"></div>
   <script>
 'use strict';
-const APP_VERSION='0.10.4';
+const APP_VERSION='0.10.5';
 const DATA_SCHEMA_VERSION=9;
 const STORE_KEY='taller_motos_web_v01';
 const MIGRATION_BACKUP_KEY='taller_motos_web_pre_migration_backup';
@@ -411,7 +411,7 @@ function bindView(){
  $$('[data-action]').forEach(el=>el.onclick=()=>action(el.dataset.action,el.dataset.id));
  $$('[data-filter]').forEach(el=>el.onclick=()=>{const t=el.dataset.filter; if(t==='low-stock')navigate('products'); else if(t==='open-orders')navigate('orders'); else navigate(t)});
  const search=$('[data-search]'); if(search)search.oninput=()=>filterRows(search.value);
- $('[data-period-mode]').forEach(el=>el.onclick=()=>{managementPeriod.mode=el.dataset.periodMode;render()});
+ $$('[data-period-mode]').forEach(el=>el.onclick=()=>{managementPeriod.mode=el.dataset.periodMode;render()});
 }
 function filterRows(q){q=q.toLowerCase();$$('[data-rowtext]').forEach(el=>el.classList.toggle('hidden',!el.dataset.rowtext.toLowerCase().includes(q)))}
 
@@ -526,8 +526,8 @@ function openDialog(title,eyebrow,body,onSave,showSave=true){
      if(dlg.open){dlg.dataset.saving='';saveBtn.disabled=false;saveBtn.textContent='Guardar'}
    }
  };
- $('#dialogBody [data-action]').forEach(el=>el.onclick=()=>action(el.dataset.action,el.dataset.id));
- $('#dialogBody .template-token').forEach(el=>el.onclick=()=>insertTemplateToken(el.dataset.token));
+ $$('#dialogBody [data-action]').forEach(el=>el.onclick=()=>action(el.dataset.action,el.dataset.id));
+ $$('#dialogBody .template-token').forEach(el=>el.onclick=()=>insertTemplateToken(el.dataset.token));
  if(!dlg.open)dlg.showModal();
 }
 $('#dialogClose').onclick=$('#dialogCancel').onclick=()=>{const d=$('#formDialog');d.dataset.saving='';$('#dialogSave').disabled=false;$('#dialogSave').textContent='Guardar';d.close()};
