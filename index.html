@@ -80,7 +80,7 @@
   <div id="toast" class="toast"></div>
   <script>
 'use strict';
-const APP_VERSION='0.11.3';
+const APP_VERSION='0.11.4';
 const DATA_SCHEMA_VERSION=9;
 const STORE_KEY='taller_motos_web_v01';
 const MIGRATION_BACKUP_KEY='taller_motos_web_pre_migration_backup';
@@ -947,7 +947,7 @@ function registerClientPayment(clientId,focusReceiptId=''){
  const receiptRows=pending.map(r=>{
   const bal=receiptBalance(r),def=r.id===focusReceiptId?bal:0;
   return '<div class="kpi-line payment-doc-row"><div><strong>'+esc(r.number)+'</strong><div class="small muted">'+dateLabel(r.date)+' · Saldo '+money(bal)+'</div></div>'+
-   '<div class="inline-group"><button type="button" class="secondary payment-apply-received" data-receipt-id="'+r.id+'" data-balance="'+bal+'">Aplicar todo</button>'+
+   '<div class="inline-group"><button type="button" class="secondary payment-apply-received" data-receipt-id="'+r.id+'" data-balance="'+bal+'">Todo</button>'+
    '<label class="field" style="max-width:150px"><span>Aplicar</span><input class="payment-allocation" name="alloc_'+r.id+'" data-receipt-id="'+r.id+'" data-balance="'+bal+'" type="number" min="0" max="'+bal+'" step="0.01" value="'+def+'"></label></div></div>';
  }).join('');
 
@@ -961,8 +961,8 @@ function registerClientPayment(clientId,focusReceiptId=''){
   '<div id="paymentMethodsList">'+methodRow(initialTotal,false)+'</div>'+
   '<div class="hero-actions" style="margin-top:8px"><button type="button" class="secondary" id="addPaymentMethodBtn">+ Agregar otro medio</button></div>'+
   '<div class="kpi-line" style="margin-top:10px"><span>Total recibido</span><strong id="paymentMethodsTotal">'+money(initialTotal)+'</strong></div>'+
-  '<h3 style="margin-top:18px">Aplicar a comprobantes</h3>'+
-  '<div class="notice">Podés aplicar todo el importe recibido a un comprobante o distribuirlo entre varios, incluso parcialmente.</div>'+
+  '<div class="panel-head" style="margin-top:18px"><h3>Aplicar a comprobantes</h3><button type="button" class="secondary" id="autoDistributePaymentBtn">Distribuir automático</button></div>'+
+  '<div class="notice">“Distribuir automático” aplica el total recibido a los comprobantes pendientes en orden, sin superar ningún saldo. También podés usar “Todo” en uno o escribir los importes manualmente.</div>'+
   '<div>'+receiptRows+'</div>'+
   '<div class="kpi-line" style="margin-top:10px"><span>Total aplicado</span><strong id="paymentAllocationTotal">'+money(initialTotal)+'</strong></div>'+
   '<div class="notice" id="paymentDifferenceNotice" style="margin-top:8px">El total recibido debe quedar completamente aplicado antes de confirmar.</div>',
@@ -1010,7 +1010,7 @@ function registerClientPayment(clientId,focusReceiptId=''){
  setTimeout(()=>{
   const allocations=()=>$$('#dialogBody .payment-allocation');
   const methodAmounts=()=>$$('#dialogBody .payment-method-amount');
-  const allocOut=$('#paymentAllocationTotal'),methodOut=$('#paymentMethodsTotal'),diff=$('#paymentDifferenceNotice'),list=$('#paymentMethodsList'),add=$('#addPaymentMethodBtn');
+  const allocOut=$('#paymentAllocationTotal'),methodOut=$('#paymentMethodsTotal'),diff=$('#paymentDifferenceNotice'),list=$('#paymentMethodsList'),add=$('#addPaymentMethodBtn'),autoDistribute=$('#autoDistributePaymentBtn');
 
   const totals=()=>({
    received:methodAmounts().reduce((s,x)=>s+num(x.value),0),
@@ -1031,7 +1031,20 @@ function registerClientPayment(clientId,focusReceiptId=''){
   };
 
   allocations().forEach(x=>x.oninput=recalc);
-  $$('#dialogBody .payment-apply-received').forEach(btn=>btn.onclick=()=>{
+  if(autoDistribute)autoDistribute.onclick=()=>{
+   const {received}=totals();
+   if(received<=0){alert('Primero cargá el importe recibido en los medios de pago.');return}
+   let remaining=received;
+   allocations().forEach(input=>{
+    const balance=num(input.dataset.balance);
+    const applied=Math.min(balance,Math.max(0,remaining));
+    input.value=applied;
+    remaining-=applied;
+   });
+   recalc();
+   if(remaining>0.01)toast('Se distribuyó todo el saldo disponible. Quedan '+money(remaining)+' sin aplicar.');
+  };
+  $('#dialogBody .payment-apply-received').forEach(btn=>btn.onclick=()=>{
    const {received}=totals();
    if(received<=0){alert('Primero cargá el importe recibido en los medios de pago.');return}
    const balance=num(btn.dataset.balance),input=$('#dialogBody [name="alloc_'+btn.dataset.receiptId+'"]');
@@ -1301,7 +1314,7 @@ function registerPurchasePayment(p){
   field('Importe','amount',balance,'number','min="0.01" step="0.01"')+
   selectField('Medio','method',paymentMethodOptions())+
   field('Referencia / observación','reference')+
-  '<div class="notice field full">Saldo pendiente actual: <strong>'+money(balance)+'</strong>. Podés registrar pagos parciales.</div></div>',
+  '<div class="notice field full">Saldo pendiente actual: <strong>'+money(balance)+'</strong>. Podés registrar pagos parciales. <strong>Cancelar cierra sin registrar el pago.</strong></div></div>',
   fd=>{
    const amount=num(fd.get('amount'));if(amount<=0){alert('Ingresá un importe válido.');return false}
    if(amount>purchaseBalance(p)+0.01){alert('El pago no puede superar el saldo pendiente.');return false}
@@ -1310,7 +1323,7 @@ function registerPurchasePayment(p){
    db.transactions.push({id:uid(),date:pay.date,type:'expense',category:'Pago a proveedor',categoryId:findCategoryByName('Pago a proveedor','expense')?.id||'',economicNature:'supplier_payment',description:'Pago '+supplierName(p.supplierId)+' · '+(p.reference||''),amount:pay.amount,method:pay.method,reference:pay.reference||p.reference||'',sourcePurchaseId:p.id,paymentId:pay.id});
    save(purchaseBalance(p)<=0.01?'Compra pagada.':'Pago parcial registrado.');
    return true;
-  }
+  },true,'Confirmar pago'
  );
 }
 function daysBetween(a,b){
