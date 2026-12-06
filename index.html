@@ -9,6 +9,7 @@
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icon.svg" type="image/svg+xml">
   <script src="https://unpkg.com/jspdf@4.2.1/dist/jspdf.umd.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
   
   <style>
 :root{--bg:#f3f5f7;--panel:#fff;--ink:#111827;--muted:#6b7280;--line:#e5e7eb;--primary:#111827;--accent:#f59e0b;--success:#047857;--danger:#b91c1c;--blue:#1d4ed8;--shadow:0 10px 28px rgba(17,24,39,.07);--radius:18px}
@@ -73,7 +74,7 @@
   <div id="toast" class="toast"></div>
   <script>
 'use strict';
-const APP_VERSION='0.1.8';
+const APP_VERSION='0.1.9';
 const DATA_SCHEMA_VERSION=1;
 const STORE_KEY='taller_motos_web_v01';
 const MIGRATION_BACKUP_KEY='taller_motos_web_pre_migration_backup';
@@ -308,7 +309,7 @@ const views={
  quotes(){return `<div class="hero-row"><div><h2>Presupuestos</h2><p class="muted small">Generá PDF o compartí directamente por WhatsApp, correo, Drive u otra app compatible.</p></div><button data-action="new-quote">+ Presupuesto</button></div>${db.quotes.length?`<div class="cards">${db.quotes.map(q=>`<article class="card"><h3>${esc(q.number)}</h3><p>${esc(clientName(q.clientId))} · ${esc(bikeName(q.bikeId))}</p><p>${statusBadge(q.status)}</p><div class="card-footer"><span class="money">${money(q.total)}</span><div class="table-actions"><button class="secondary" data-action="view-quote" data-id="${q.id}">Abrir</button><button class="secondary" data-action="quote-pdf" data-id="${q.id}">PDF</button><button data-action="quote-share" data-id="${q.id}">Compartir</button></div></div></article>`).join('')}</div>`:'<section class="panel"><div class="empty">Todavía no hay presupuestos.</div></section>'}`},
  cash(){const m=monthKey();const tx=db.transactions.filter(t=>t.date?.startsWith(m));const inc=tx.filter(t=>t.type==='income').reduce((s,t)=>s+num(t.amount),0),exp=tx.filter(t=>t.type==='expense').reduce((s,t)=>s+num(t.amount),0);return `<div class="hero-row"><div><h2>Caja y resultado</h2><p class="muted small">Movimientos de efectivo, banco, Mercado Pago y otros medios.</p></div><button data-action="new-transaction">+ Movimiento</button></div><div class="metrics"><div class="metric"><span>Ingresos</span><strong>${money(inc)}</strong></div><div class="metric"><span>Gastos</span><strong>${money(exp)}</strong></div><div class="metric primary"><span>Resultado</span><strong>${money(inc-exp)}</strong></div></div><section class="panel">${txTable(db.transactions.slice().sort((a,b)=>b.date.localeCompare(a.date)))}</section>`},
  reminders(){const due=db.serviceRecords.filter(r=>!r.closed).sort((a,b)=>(a.nextDate||'9999').localeCompare(b.nextDate||'9999'));return `<div class="hero-row"><div><h2>Avisos de mantenimiento</h2><p class="muted small">Por fecha y kilometraje, lo que ocurra primero.</p></div></div><div class="cards">${due.map(r=>`<article class="card"><h3>${esc(r.description)}</h3><p>${esc(clientName(r.clientId))} · ${esc(bikeName(r.bikeId))}</p><p>Próxima fecha: <strong>${dateLabel(r.nextDate)||'—'}</strong><br>Próximos km: <strong>${r.nextKm?Number(r.nextKm).toLocaleString('es-AR')+' km':'—'}</strong></p><div class="card-footer"><span class="badge warn">Pendiente</span><button data-action="whatsapp-reminder" data-id="${r.id}">WhatsApp</button></div></article>`).join('')||'<div class="empty">No hay avisos pendientes.</div>'}</div>`},
- settings(){const s=db.settings;return `<div class="hero-row"><div><h2>Configuración</h2><p class="muted small">Configurá la identidad del taller, los textos que recibe el cliente y el traspaso manual de datos entre equipos.</p></div></div><section class="panel"><div class="panel-head"><h3>Datos del negocio</h3><button data-action="edit-business">Editar</button></div><div class="business-summary">${s.logoDataUrl?`<img class="business-logo-preview" src="${esc(s.logoDataUrl)}" alt="Logo">`:`<div class="brand-mark">TM</div>`}<div><strong>${esc(s.businessName||'Taller de Motos')}</strong><div class="small muted">${esc([s.address,s.phone,s.email].filter(Boolean).join(' · ')||'Sin datos de contacto cargados')}</div><div class="small muted">Mensaje: ${esc((s.quoteMessageTemplate||'').slice(0,130))}${(s.quoteMessageTemplate||'').length>130?'…':''}</div></div></div></section><div class="grid-2"><section class="panel"><div class="panel-head"><h3>Aplicación</h3></div><div class="kpi-line"><span>Versión instalada</span><strong>${APP_VERSION}</strong></div><div class="kpi-line"><span>Actualizaciones</span><strong>Automáticas con aviso</strong></div><div class="kpi-line"><span>Esquema de datos</span><strong>${DATA_SCHEMA_VERSION}</strong></div><div class="kpi-line"><span>Destino</span><strong>taller.mymcontable.com.ar</strong></div><div class="kpi-line"><span>Modo</span><span class="badge warn">Datos locales</span></div></section><section class="panel"><div class="panel-head"><h3>Pasar datos a otro equipo</h3></div><p class="small muted">Exportar datos abre el menú Compartir del teléfono para elegir WhatsApp, correo, Drive u otra app compatible. Si el equipo no permite compartir el archivo directamente, lo descarga. En el otro equipo elegí Importar datos. Antes de importar, se guarda automáticamente la copia local anterior.</p><div class="hero-actions"><button data-action="export-data">Exportar datos</button><button class="secondary" data-action="import-data">Importar datos</button></div></section></div><section class="panel"><div class="panel-head"><h3>Control de esta copia</h3></div>${transferInfoHtml()}</section><section class="panel"><div class="panel-head"><h3>Herramientas</h3></div><div class="hero-actions"><button class="secondary" data-action="reset-demo">Restablecer demo</button></div></section>`}
+ settings(){const s=db.settings;return `<div class="hero-row"><div><h2>Configuración</h2><p class="muted small">Configurá la identidad del taller, los textos que recibe el cliente y el traspaso manual de datos entre equipos.</p></div></div><section class="panel"><div class="panel-head"><h3>Datos del negocio</h3><button data-action="edit-business">Editar</button></div><div class="business-summary">${s.logoDataUrl?`<img class="business-logo-preview" src="${esc(s.logoDataUrl)}" alt="Logo">`:`<div class="brand-mark">TM</div>`}<div><strong>${esc(s.businessName||'Taller de Motos')}</strong><div class="small muted">${esc([s.address,s.phone,s.email].filter(Boolean).join(' · ')||'Sin datos de contacto cargados')}</div><div class="small muted">Mensaje: ${esc((s.quoteMessageTemplate||'').slice(0,130))}${(s.quoteMessageTemplate||'').length>130?'…':''}</div></div></div></section><div class="grid-2"><section class="panel"><div class="panel-head"><h3>Aplicación</h3></div><div class="kpi-line"><span>Versión instalada</span><strong>${APP_VERSION}</strong></div><div class="kpi-line"><span>Actualizaciones</span><strong>Automáticas con aviso</strong></div><div class="kpi-line"><span>Esquema de datos</span><strong>${DATA_SCHEMA_VERSION}</strong></div><div class="kpi-line"><span>Destino</span><strong>taller.mymcontable.com.ar</strong></div><div class="kpi-line"><span>Modo</span><span class="badge warn">Datos locales</span></div></section><section class="panel"><div class="panel-head"><h3>Pasar datos a otro equipo</h3></div><p class="small muted">Exportar datos abre el menú Compartir del teléfono para elegir WhatsApp, correo, Drive u otra app compatible. Si el equipo no permite compartir el archivo directamente, lo descarga. En el otro equipo elegí Importar datos. Antes de importar, se guarda automáticamente la copia local anterior.</p><div class="hero-actions"><button data-action="export-data">Exportar datos</button><button class="secondary" data-action="import-data">Importar datos</button></div></section></div><section class="panel"><div class="panel-head"><h3>Importación desde Excel</h3></div><p class="small muted">Descargá una plantilla con Clientes, Motos y Artículos. Podés completar sólo las pestañas que necesites; las vacías se ignoran. Las motos se relacionan con su cliente mediante cliente_codigo.</p><div class="hero-actions"><button data-action="download-import-template">Descargar plantilla</button><button class="secondary" data-action="import-workbook">Importar plantilla</button></div></section><section class="panel"><div class="panel-head"><h3>Control de esta copia</h3></div>${transferInfoHtml()}</section><section class="panel"><div class="panel-head"><h3>Herramientas</h3></div><div class="hero-actions"><button class="secondary" data-action="reset-demo">Restablecer demo</button></div></section>`}
 };
 
 function txTable(rows){return `<div class="table-wrap"><table><thead><tr><th>Fecha</th><th>Tipo</th><th>Categoría</th><th>Descripción</th><th>Medio</th><th>Importe</th></tr></thead><tbody>${rows.map(t=>`<tr><td>${dateLabel(t.date)}</td><td><span class="badge ${t.type==='income'?'ok':'danger'}">${t.type==='income'?'Ingreso':'Gasto'}</span></td><td>${esc(t.category)}</td><td>${esc(t.description)}</td><td>${esc(t.method||'—')}</td><td class="money ${t.type==='income'?'positive':'negative'}">${t.type==='income'?'+':'−'} ${money(t.amount)}</td></tr>`).join('')||'<tr><td colspan="6" class="empty">Sin movimientos</td></tr>'}</tbody></table></div>`}
@@ -394,6 +395,142 @@ async function shareQuote(q){
    downloadQuotePdf(q);await navigator.clipboard?.writeText(msg);toast('PDF descargado y mensaje copiado.');
  }catch(e){if(e?.name!=='AbortError'){console.error(e);alert('No se pudo compartir el presupuesto.')}}
 }
+
+function downloadImportTemplate(){
+ if(!window.XLSX){alert('No se pudo cargar el módulo de Excel. Revisá la conexión e intentá nuevamente.');return}
+ const wb=XLSX.utils.book_new();
+ const instructions=[
+  ['PLANTILLA DE IMPORTACIÓN - TALLER DE MOTOS'],
+  ['Podés completar una, dos o las tres pestañas. Las que queden vacías simplemente no se importan.'],
+  ['No cambies los nombres de las columnas.'],
+  ['Clientes: cliente_codigo identifica de forma única a cada cliente. Ej.: CLI001.'],
+  ['Motos: cliente_codigo vincula la moto con su cliente. moto_codigo identifica la moto.'],
+  ['Artículos: codigo identifica de forma única al artículo.'],
+  ['Si un código ya existe en el sistema, se avisa y se actualiza; no se duplica.'],
+  ['Si un código aparece repetido dentro del mismo Excel, la importación se detiene para que lo corrijas.'],
+  ['También se avisan posibles duplicados por teléfono/email, patente o código de barras.']
+ ];
+ XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(instructions),'Instrucciones');
+ XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet([['cliente_codigo','nombre','telefono','email','domicilio','notas']]),'Clientes');
+ XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet([['moto_codigo','cliente_codigo','marca','modelo','patente','anio','kilometraje','notas']]),'Motos');
+ XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet([['codigo','codigo_barras','descripcion','marca','categoria','stock','stock_minimo','ultimo_costo','costo_promedio','precio_venta']]),'Articulos');
+ XLSX.writeFile(wb,'plantilla-importacion-taller-motos.xlsx');
+ toast('Plantilla descargada.');
+}
+function cleanCell(v){return String(v??'').trim()}
+function numCell(v){
+ if(typeof v==='number')return v;
+ const s=String(v??'').trim();
+ if(!s)return 0;
+ const normalized=s.includes(',')?s.replace(/\./g,'').replace(',','.') : s;
+ return Number(normalized)||0;
+}
+function duplicateValues(rows,key){
+ const seen=new Set(),dup=new Set();
+ for(const r of rows){const v=cleanCell(r[key]);if(!v)continue;if(seen.has(v))dup.add(v);else seen.add(v)}
+ return [...dup];
+}
+function importWorkbook(){
+ if(!window.XLSX){alert('No se pudo cargar el módulo de Excel. Revisá la conexión e intentá nuevamente.');return}
+ const input=document.createElement('input');
+ input.type='file';input.accept='.xlsx,.xls';
+ input.onchange=async()=>{
+  const file=input.files?.[0];if(!file)return;
+  try{
+   const buf=await file.arrayBuffer(),wb=XLSX.read(buf,{type:'array'});
+   const rows=name=>wb.Sheets[name]?XLSX.utils.sheet_to_json(wb.Sheets[name],{defval:''}):[];
+   const clientsRows=rows('Clientes'),bikesRows=rows('Motos'),productsRows=rows('Articulos');
+   if(!clientsRows.length&&!bikesRows.length&&!productsRows.length){alert('La plantilla no tiene filas para importar.');return}
+
+   const errors=[],warnings=[];
+   for(const d of duplicateValues(clientsRows,'cliente_codigo'))errors.push('Cliente repetido dentro del Excel: '+d);
+   for(const d of duplicateValues(bikesRows,'moto_codigo'))errors.push('Moto repetida dentro del Excel: '+d);
+   for(const d of duplicateValues(productsRows,'codigo'))errors.push('Artículo repetido dentro del Excel: '+d);
+
+   const existingClientByCode=new Map(db.clients.map(x=>[cleanCell(x.importCode),x]).filter(x=>x[0]));
+   const availableClientCodes=new Set(existingClientByCode.keys());
+   clientsRows.forEach((r,i)=>{
+    const code=cleanCell(r.cliente_codigo),name=cleanCell(r.nombre);
+    if(!code)errors.push('Clientes fila '+(i+2)+': falta cliente_codigo');
+    if(!name)errors.push('Clientes fila '+(i+2)+': falta nombre');
+    if(code)availableClientCodes.add(code);
+    if(code&&existingClientByCode.has(code))warnings.push('Cliente '+code+': ya existe y se actualizará');
+    const phone=cleanCell(r.telefono),email=cleanCell(r.email).toLowerCase();
+    if(phone&&db.clients.some(x=>cleanCell(x.phone)===phone&&cleanCell(x.importCode)!==code))warnings.push('Cliente '+code+': el teléfono ya aparece en otro cliente');
+    if(email&&db.clients.some(x=>cleanCell(x.email).toLowerCase()===email&&cleanCell(x.importCode)!==code))warnings.push('Cliente '+code+': el email ya aparece en otro cliente');
+   });
+
+   const existingBikeByCode=new Map(db.bikes.map(x=>[cleanCell(x.importCode),x]).filter(x=>x[0]));
+   bikesRows.forEach((r,i)=>{
+    const code=cleanCell(r.moto_codigo),cc=cleanCell(r.cliente_codigo),brand=cleanCell(r.marca),model=cleanCell(r.modelo),plate=cleanCell(r.patente).toUpperCase();
+    if(!code)errors.push('Motos fila '+(i+2)+': falta moto_codigo');
+    if(!cc)errors.push('Motos fila '+(i+2)+': falta cliente_codigo');
+    else if(!availableClientCodes.has(cc))errors.push('Motos fila '+(i+2)+': cliente_codigo "'+cc+'" no existe');
+    if(!brand)errors.push('Motos fila '+(i+2)+': falta marca');
+    if(!model)errors.push('Motos fila '+(i+2)+': falta modelo');
+    if(code&&existingBikeByCode.has(code))warnings.push('Moto '+code+': ya existe y se actualizará');
+    if(plate&&db.bikes.some(x=>cleanCell(x.plate).toUpperCase()===plate&&cleanCell(x.importCode)!==code))warnings.push('Moto '+code+': la patente '+plate+' ya aparece en otra moto');
+   });
+
+   const existingProductByCode=new Map(db.products.map(x=>[cleanCell(x.code),x]).filter(x=>x[0]));
+   productsRows.forEach((r,i)=>{
+    const code=cleanCell(r.codigo),desc=cleanCell(r.descripcion),barcode=cleanCell(r.codigo_barras);
+    if(!code)errors.push('Artículos fila '+(i+2)+': falta codigo');
+    if(!desc)errors.push('Artículos fila '+(i+2)+': falta descripcion');
+    if(code&&existingProductByCode.has(code))warnings.push('Artículo '+code+': ya existe y se actualizará');
+    if(barcode&&db.products.some(x=>cleanCell(x.barcode)===barcode&&cleanCell(x.code)!==code))warnings.push('Artículo '+code+': el código de barras '+barcode+' ya aparece en otro artículo');
+   });
+
+   if(errors.length){
+    alert('No se importó nada. Corregí estos problemas:\n\n'+errors.slice(0,20).join('\n')+(errors.length>20?'\n\n...y '+(errors.length-20)+' problema(s) más.':''));
+    return;
+   }
+
+   const parts=[];
+   if(clientsRows.length)parts.push(clientsRows.length+' cliente(s)');
+   if(bikesRows.length)parts.push(bikesRows.length+' moto(s)');
+   if(productsRows.length)parts.push(productsRows.length+' artículo(s)');
+   const summary=parts.join(', ');
+   let msg='Se van a importar/actualizar '+summary+'.';
+   if(warnings.length)msg+='\n\nAvisos:\n'+warnings.slice(0,12).join('\n')+(warnings.length>12?'\n...y '+(warnings.length-12)+' aviso(s) más.':'');
+   msg+='\n\nAntes de hacerlo se guardará automáticamente una copia de los datos actuales. ¿Continuar?';
+   if(!confirm(msg))return;
+
+   const current=localStorage.getItem(STORE_KEY);
+   if(current)localStorage.setItem(IMPORT_BACKUP_KEY,current);
+
+   const byClientCode=new Map(db.clients.map(x=>[cleanCell(x.importCode),x]).filter(x=>x[0]));
+   for(const r of clientsRows){
+    const code=cleanCell(r.cliente_codigo);
+    let x=byClientCode.get(code);
+    const vals={importCode:code,name:cleanCell(r.nombre),phone:cleanCell(r.telefono),email:cleanCell(r.email),address:cleanCell(r.domicilio),notes:cleanCell(r.notas)};
+    if(x)Object.assign(x,vals);else{x={id:uid(),...vals};db.clients.push(x);byClientCode.set(code,x)}
+   }
+
+   const byBikeCode=new Map(db.bikes.map(x=>[cleanCell(x.importCode),x]).filter(x=>x[0]));
+   for(const r of bikesRows){
+    const code=cleanCell(r.moto_codigo),client=byClientCode.get(cleanCell(r.cliente_codigo));
+    let x=byBikeCode.get(code);
+    const vals={importCode:code,clientId:client.id,brand:cleanCell(r.marca),model:cleanCell(r.modelo),plate:cleanCell(r.patente),year:numCell(r.anio),currentKm:numCell(r.kilometraje),notes:cleanCell(r.notas)};
+    if(x)Object.assign(x,vals);else{x={id:uid(),...vals};db.bikes.push(x);byBikeCode.set(code,x)}
+   }
+
+   const byProductCode=new Map(db.products.map(x=>[cleanCell(x.code),x]).filter(x=>x[0]));
+   for(const r of productsRows){
+    const code=cleanCell(r.codigo);let x=byProductCode.get(code);
+    const vals={code,barcode:cleanCell(r.codigo_barras),name:cleanCell(r.descripcion),brand:cleanCell(r.marca),category:cleanCell(r.categoria),stock:numCell(r.stock),minStock:numCell(r.stock_minimo),lastCost:numCell(r.ultimo_costo),avgCost:numCell(r.costo_promedio),price:numCell(r.precio_venta),unit:'u.'};
+    if(x)Object.assign(x,vals);else{x={id:uid(),...vals};db.products.push(x);byProductCode.set(code,x)}
+   }
+
+   save('Importación completada.');
+   alert('Importación terminada correctamente.\n\n'+summary);
+  }catch(e){
+   console.error(e);
+   alert('No se pudo importar la plantilla. No se modificaron los datos.\n\n'+(e?.message||'Archivo inválido.'));
+  }
+ };
+ input.click();
+}
 function nextNo(prefix,list){const n=Math.max(0,...list.map(x=>Number(String(x.number||'').replace(/\D/g,''))||0))+1;return `${prefix}-${String(n).padStart(6,'0')}`}
 
 function insertTemplateToken(token){
@@ -424,6 +561,8 @@ function action(a,id){
  if(a==='quote-share'){const q=byId('quotes',id);if(q)shareQuote(q);return}
  if(a==='new-transaction'){openDialog('Nuevo movimiento','Caja',`<div class="form-grid">${field('Fecha','date',today(),'date')}${selectField('Tipo','type',[['income','Ingreso'],['expense','Gasto']])}${field('Categoría','category','','text','required')}${field('Descripción','description','','text','required')}${field('Importe','amount','','number','min="0.01" step="0.01"')}${selectField('Medio','method',[['Efectivo','Efectivo'],['Banco','Banco'],['Mercado Pago','Mercado Pago'],['Tarjeta','Tarjeta'],['Otros','Otros']])}${field('Referencia','reference')}</div>`,f=>{db.transactions.push({id:uid(),date:f.get('date'),type:f.get('type'),category:f.get('category'),description:f.get('description'),amount:num(f.get('amount')),method:f.get('method'),reference:f.get('reference')});save('Movimiento registrado.')});return}
  if(a==='whatsapp-reminder'){const r=byId('serviceRecords',id),c=byId('clients',r.clientId),b=byId('bikes',r.bikeId);const text=`Hola ${c?.name?.split(' ')[0]||''}. Te escribimos de ${db.settings.businessName} para recordarte el servicio ${r.description} de tu ${b?`${b.brand} ${b.model}`:'moto'}. Próximo: ${r.nextDate?dateLabel(r.nextDate):''}${r.nextKm?` / ${Number(r.nextKm).toLocaleString('es-AR')} km`:''}. Cuando quieras coordinamos un turno.`;window.open(`https://wa.me/${String(c?.phone||'').replace(/\D/g,'')}?text=${encodeURIComponent(text)}`,'_blank');return}
+ if(a==='download-import-template'){downloadImportTemplate();return}
+ if(a==='import-workbook'){importWorkbook();return}
  if(a==='export-data'){exportDataFile();return}
  if(a==='import-data'){importDataFile();return}
  if(a==='reset-demo'){if(confirm('¿Restablecer todos los datos de esta demo?')){db=seed();save('Demo restablecida.')}return}
