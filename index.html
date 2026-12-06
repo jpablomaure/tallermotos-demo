@@ -80,8 +80,8 @@
   <div id="toast" class="toast"></div>
   <script>
 'use strict';
-const APP_VERSION='0.9.4';
-const DATA_SCHEMA_VERSION=8;
+const APP_VERSION='0.10.0';
+const DATA_SCHEMA_VERSION=9;
 const STORE_KEY='taller_motos_web_v01';
 const MIGRATION_BACKUP_KEY='taller_motos_web_pre_migration_backup';
 const IMPORT_BACKUP_KEY='taller_motos_web_pre_import_backup';
@@ -245,6 +245,13 @@ function migrateData(raw){
     }
    }
    v=8;
+ }
+ if(v<9){
+   for(const r of d.receipts||[]){
+    if(!Array.isArray(r.workOrderIds))r.workOrderIds=r.workOrderId?[r.workOrderId]:[];
+    if(!Array.isArray(r.payments))r.payments=[];
+   }
+   v=9;
  }
  d.schemaVersion=v;
  d.version=APP_VERSION;
@@ -830,20 +837,59 @@ function receiptStatus(r){
  return 'partial';
 }
 function cloneDocItems(items,extra={}){return (items||[]).map(i=>({...i,...extra,id:uid()}))}
+function normalizePlate(v){return String(v||'').toUpperCase().replace(/[^A-Z0-9]/g,'')}
+function duplicateBikeByPlate(plate,excludeId=''){
+ const n=normalizePlate(plate);if(!n)return null;
+ return (db.bikes||[]).find(b=>b.id!==excludeId&&normalizePlate(b.plate)===n)||null;
+}
+function receiptOrderIds(r){return Array.isArray(r?.workOrderIds)&&r.workOrderIds.length?r.workOrderIds:(r?.workOrderId?[r.workOrderId]:[])}
+function orderAlreadyInReceipt(orderId){
+ return (db.receipts||[]).find(r=>receiptOrderIds(r).includes(orderId))||null;
+}
+function finishedUnbilledOrders(clientId){
+ return (db.workOrders||[]).filter(o=>o.clientId===clientId&&orderConsumesStockStatus(o.status)&&!orderAlreadyInReceipt(o.id));
+}
+function orderReceiptLabel(o){return o.number+' · '+bikeName(o.bikeId)+' · '+money(documentTotal(o))}
+function createReceiptFromOrders(orderIds){
+ const orders=orderIds.map(id=>byId('workOrders',id)).filter(Boolean);
+ if(!orders.length)return;
+ const clientId=orders[0].clientId;
+ if(orders.some(o=>o.clientId!==clientId)){alert('Todas las órdenes del comprobante deben pertenecer al mismo cliente.');return}
+ for(const o of orders){
+  if(!orderConsumesStockStatus(o.status)){alert(o.number+' todavía no está terminada.');return}
+  if(orderAlreadyInReceipt(o.id)){alert(o.number+' ya está incluida en otro comprobante.');return}
+  if(!consumeOrderStock(o))return;
+ }
+ const items=[];
+ for(const o of orders){
+  for(const i of o.items||[])items.push({...i,id:uid(),stockSource:'order',sourceOrderId:o.id,sourceBikeId:o.bikeId});
+ }
+ const bikeIds=[...new Set(orders.map(o=>o.bikeId).filter(Boolean))];
+ const descriptions=orders.map(o=>o.number+' · '+bikeName(o.bikeId)+': '+(o.diagnosis&&o.diagnosis!=='Pendiente de revisión'?o.diagnosis:o.reportedIssue||'Trabajo realizado'));
+ const r={
+  id:uid(),number:nextNo('CNF',db.receipts||[]),date:today(),
+  workOrderId:orders[0].id,workOrderIds:orders.map(o=>o.id),
+  clientId,bikeId:bikeIds.length===1?bikeIds[0]:'',
+  workDescription:descriptions.join('\n'),items,notes:'',issuedAt:null,payments:[],stockApplied:false
+ };
+ r.total=documentTotal(r);db.receipts.push(r);save('Comprobante preparado con '+orders.length+' orden(es).');
+ navigate('receipts');setTimeout(()=>action('view-receipt',r.id),0);
+}
 function generateReceiptFromOrder(orderId){
  const o=byId('workOrders',orderId);if(!o)return;
  if(!orderConsumesStockStatus(o.status)){alert('Primero marcá la orden como Terminado.');return}
- if(!consumeOrderStock(o))return;
- const existing=(db.receipts||[]).find(r=>r.workOrderId===o.id);
+ const existing=orderAlreadyInReceipt(o.id);
  if(existing){navigate('receipts');setTimeout(()=>action('view-receipt',existing.id),0);return}
- const r={
-  id:uid(),number:nextNo('CNF',db.receipts||[]),date:today(),workOrderId:o.id,
-  clientId:o.clientId,bikeId:o.bikeId,
-  workDescription:o.diagnosis&&o.diagnosis!=='Pendiente de revisión'?o.diagnosis:o.reportedIssue||'',
-  items:cloneDocItems(o.items,{stockSource:'order'}),notes:'',issuedAt:null,payments:[],stockApplied:false
- };
- r.total=documentTotal(r);db.receipts.push(r);save('Comprobante preparado. Revisalo antes de emitir.');
- navigate('receipts');setTimeout(()=>action('view-receipt',r.id),0);
+ const available=finishedUnbilledOrders(o.clientId);
+ if(available.length<=1){createReceiptFromOrders([o.id]);return}
+ openDialog('Generar comprobante','Órdenes terminadas de '+clientName(o.clientId),
+  '<div class="notice">Podés incluir una o varias órdenes terminadas del mismo cliente en un solo comprobante.</div>'+
+  available.map(x=>'<label class="kpi-line"><div><strong>'+esc(x.number)+'</strong><div class="small muted">'+esc(bikeName(x.bikeId))+' · '+money(documentTotal(x))+'</div></div><input type="checkbox" name="orderIds" value="'+x.id+'" '+(x.id===o.id?'checked':'')+'></label>').join(''),
+  fd=>{
+   const ids=fd.getAll('orderIds');if(!ids.length){alert('Elegí al menos una orden.');return false}
+   setTimeout(()=>createReceiptFromOrders(ids),0);return true;
+  }
+ );
 }
 function applyReceiptStock(r){
  if(r.stockApplied)return true;
@@ -869,7 +915,7 @@ function issueReceipt(r){
  r.total=documentTotal(r);
  if(!applyReceiptStock(r))return;
  r.issuedAt=new Date().toISOString();
- const o=byId('workOrders',r.workOrderId);if(o&&!['ready','delivered'].includes(o.status))o.status='ready';
+ for(const oid of receiptOrderIds(r)){const o=byId('workOrders',oid);if(o&&!['ready','delivered'].includes(o.status))o.status='ready';}
  save('Comprobante emitido. Quedó pendiente de cobro.');
  setTimeout(()=>action('view-receipt',r.id),0);
 }
