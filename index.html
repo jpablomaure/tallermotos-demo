@@ -80,7 +80,7 @@
   <div id="toast" class="toast"></div>
   <script>
 'use strict';
-const APP_VERSION='0.12.0';
+const APP_VERSION='0.12.1';
 const DATA_SCHEMA_VERSION=10;
 const STORE_KEY='taller_motos_web_v01';
 const MIGRATION_BACKUP_KEY='taller_motos_web_pre_migration_backup';
@@ -428,7 +428,7 @@ function navigate(view,opts={}){
  const item=NAV.find(n=>n[0]===target)||NAV[0];
  $('#viewEyebrow').textContent=item[2];
  $('#viewTitle').textContent=item[3];
- $('[data-nav]').forEach(b=>b.classList.toggle('active',b.dataset.nav===target));
+ $$('[data-nav]').forEach(b=>b.classList.toggle('active',b.dataset.nav===target));
  render();
 }
 function showMore(){
@@ -571,7 +571,7 @@ async function requestDialogClose(){
  }
  d.dataset.trackDirty='';d.dataset.initialForm='';d.close();return true;
 }
-function openDialog(title,eyebrow,body,onSave,showSave=true,saveLabel='Guardar'){
+function openDialog(title,eyebrow,body,onSave,showSave=true,saveLabel='Guardar',trackDirty=false){
  const dlg=$('#formDialog'),saveBtn=$('#dialogSave'),cancelBtn=$('#dialogCancel'),formEl=$('#dialogForm');
  $('#dialogTitle').textContent=title;
  $('#dialogEyebrow').textContent=eyebrow;
@@ -579,7 +579,7 @@ function openDialog(title,eyebrow,body,onSave,showSave=true,saveLabel='Guardar')
  saveBtn.classList.toggle('hidden',!showSave);
  saveBtn.disabled=false;saveBtn.textContent=saveLabel;saveBtn.dataset.label=saveLabel;dlg.dataset.saving='';
  if(cancelBtn)cancelBtn.textContent=showSave?'Cancelar':'Cerrar';
- dlg.dataset.trackDirty=showSave?'1':'';
+ dlg.dataset.trackDirty=trackDirty&&showSave?'1':'';
  dlg.dataset.initialForm=formSnapshot(formEl);
  saveBtn.onclick=async()=>{
    if(dlg.dataset.saving==='1')return;
@@ -2144,7 +2144,7 @@ function action(a,id){
     const nid=uid(),o={id:nid,number:fd.get('number'),date:fd.get('date'),clientId,bikeId,km:num(fd.get('km')),reportedIssue:fd.get('reportedIssue'),diagnosis:fd.get('diagnosis'),status:'received',items:[],stockApplied:false,notes:fd.get('notes')};
     db.workOrders.push(o);const bike=byId('bikes',o.bikeId);if(bike&&o.km>bike.currentKm)bike.currentKm=o.km;
     save('Orden creada'+(newClient||newBike?' y datos relacionados guardados.':'.'));setTimeout(()=>action('edit-order',nid),0);return true;
-   },true,'Crear orden'
+   },true,'Crear orden',true
   );return}
  if(a==='edit-order'){
   const o=byId('workOrders',id);if(!o)return;
@@ -2187,7 +2187,7 @@ function action(a,id){
     if(orderConsumesStockStatus(target)&&!o.stockApplied&&!consumeOrderStock(o)){Object.assign(o,old);return false}
     if(bike&&o.km>bike.currentKm)bike.currentKm=o.km;
     save('Orden actualizada.');return true;
-   },true,'Guardar'
+   },true,'Guardar',true
   );return}
  if(a==='edit-order-data'){action('edit-order',id);return}
  if(a==='complete-order'){
@@ -2198,10 +2198,11 @@ function action(a,id){
   save('Orden terminada y stock consumido.');setTimeout(()=>action('edit-order',o.id),0);return}
  if(a==='generate-receipt'){if(dialogHasUnsavedChanges()){alert('Primero guardá o cancelá los cambios de la orden antes de generar el comprobante.');return}generateReceiptFromOrder(id);return}
  if(a==='add-doc-item'){const parts=String(id||'').split('|');if(parts[0]==='order'&&dialogHasUnsavedChanges()){alert('Primero guardá o cancelá los cambios de la orden antes de editar sus renglones.');return}openDocumentItem(parts[0],parts[1]);return}
- if(a==='edit-doc-item'){const parts=String(id||'').split('|');openDocumentItem(parts[0],parts[1],parts[2]);return}
+ if(a==='edit-doc-item'){const parts=String(id||'').split('|');if(parts[0]==='order'&&dialogHasUnsavedChanges()){alert('Primero guardá o cancelá los cambios de la orden antes de editar sus renglones.');return}openDocumentItem(parts[0],parts[1],parts[2]);return}
  if(a==='remove-doc-item'){
   const parts=String(id||'').split('|'),type=parts[0],docId=parts[1],itemId=parts[2],doc=documentByType(type,docId);if(!doc)return;
   if(documentItemsLocked(type,doc)){alert('Este documento ya está cerrado y no se puede modificar.');return}
+  if(type==='order'&&dialogHasUnsavedChanges()){alert('Primero guardá o cancelá los cambios de la orden antes de quitar un renglón.');return}
   if(!confirm('¿Quitar este renglón?'))return;
   doc.items=(doc.items||[]).filter(x=>x.id!==itemId);doc.total=documentTotal(doc);save('Renglón quitado.');
   setTimeout(()=>action(type==='quote'?'view-quote':type==='receipt'?'view-receipt':'edit-order',docId),0);return}
