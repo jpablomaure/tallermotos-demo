@@ -80,7 +80,7 @@
   <div id="toast" class="toast"></div>
   <script>
 'use strict';
-const APP_VERSION='0.9.0';
+const APP_VERSION='0.9.1';
 const DATA_SCHEMA_VERSION=8;
 const STORE_KEY='taller_motos_web_v01';
 const MIGRATION_BACKUP_KEY='taller_motos_web_pre_migration_backup';
@@ -483,7 +483,7 @@ cash(){const r=reportSnapshot();return `<div class="hero-row"><div><h2>Caja y fl
    ${ops.length?ops.map(([name,value])=>`<div class="kpi-line"><span>${esc(name)}</span><strong>${money(value)}</strong></div>`).join(''):'<div class="empty">No hay gastos operativos en el período.</div>'}
   </section>
  </div>
- <div class="grid-2"><section class="panel"><div class="panel-head"><h3>Quién debe al taller</h3></div>${(db.receipts||[]).filter(x=>x.issuedAt&&receiptBalanceAsOf(x,r.range.end)>0).sort((a,b)=>receiptBalanceAsOf(b,r.range.end)-receiptBalanceAsOf(a,r.range.end)).map(x=>`<div class="kpi-line"><div><strong>${esc(clientName(x.clientId))}</strong><div class="small muted">${esc(x.number)} · ${dateLabel(x.date)}</div></div><strong>${money(receiptBalanceAsOf(x,r.range.end))}</strong></div>`).join('')||'<div class="empty">No hay saldos pendientes de clientes al cierre.</div>'}</section><section class="panel"><div class="panel-head"><h3>A quién debe el taller</h3></div>${(db.purchases||[]).filter(x=>purchaseBalanceAsOf(x,r.range.end)>0).sort((a,b)=>purchaseBalanceAsOf(b,r.range.end)-purchaseBalanceAsOf(a,r.range.end)).map(x=>`<div class="kpi-line"><div><strong>${esc(supplierName(x.supplierId))}</strong><div class="small muted">${esc(x.reference||'Sin referencia')} · ${dateLabel(x.date)}</div></div><strong>${money(purchaseBalanceAsOf(x,r.range.end))}</strong></div>`).join('')||'<div class="empty">No hay saldos pendientes con proveedores al cierre.</div>'}</section></div>
+ <div class="grid-2"><section class="panel"><div class="panel-head"><h3>Cuentas corrientes de clientes</h3></div>${r.receivableClients.length?r.receivableClients.map(x=>`<div class="kpi-line"><div><strong>${esc(x.name)}</strong><div class="small muted">${x.pending.length} comprobante(s) · deuda más antigua ${dateLabel(x.oldest)} · ${x.oldestDays} días</div></div><div class="table-actions"><strong>${money(x.balance)}</strong><button class="secondary" data-action="client-account" data-id="${x.clientId}">Ver cuenta</button></div></div>`).join(''):'<div class="empty">No hay saldos pendientes de clientes al cierre.</div>'}</section><section class="panel"><div class="panel-head"><h3>A quién debe el taller</h3></div>${(db.purchases||[]).filter(x=>purchaseBalanceAsOf(x,r.range.end)>0).sort((a,b)=>purchaseBalanceAsOf(b,r.range.end)-purchaseBalanceAsOf(a,r.range.end)).map(x=>`<div class="kpi-line"><div><strong>${esc(supplierName(x.supplierId))}</strong><div class="small muted">${esc(x.reference||'Sin referencia')} · ${dateLabel(x.date)}</div></div><strong>${money(purchaseBalanceAsOf(x,r.range.end))}</strong></div>`).join('')||'<div class="empty">No hay saldos pendientes con proveedores al cierre.</div>'}</section></div>
  <div class="grid-2"><section class="panel"><div class="panel-head"><h3>Clientes que dejaron de venir</h3></div>${r.lapsed.length?r.lapsed.map(x=>`<div class="kpi-line"><div><strong>${esc(x.name)}</strong><div class="small muted">Última visita: ${dateLabel(x.last)} · hace ${x.daysSince} días · antes volvía cada ~${x.avg} días</div></div><span class="badge warn">${x.visits} visitas</span></div>`).join(''):'<div class="empty">No hay clientes con historial suficiente fuera de su frecuencia habitual.</div>'}</section><section class="panel"><div class="panel-head"><h3>Actividad del período</h3></div><div class="kpi-line"><span>Comprobantes emitidos</span><strong>${r.periodReceipts.length}</strong></div><div class="kpi-line"><span>Órdenes abiertas actuales</span><strong>${r.openOrders}</strong></div></section></div>
  <div class="grid-3">${rankingHtml('Clientes con más visitas',r.topClients)}${rankingHtml('Motos más atendidas',r.topBikes)}${rankingHtml('Servicios más realizados',r.topServices)}</div>`},
 reminders(){const due=db.serviceRecords.filter(r=>!r.closed).sort((a,b)=>(a.nextDate||'9999').localeCompare(b.nextDate||'9999'));return `<div class="hero-row"><div><h2>Avisos de mantenimiento</h2><p class="muted small">Por fecha y kilometraje, lo que ocurra primero.</p></div></div><div class="cards">${due.map(r=>`<article class="card"><h3>${esc(r.description)}</h3><p>${esc(clientName(r.clientId))} · ${esc(bikeName(r.bikeId))}</p><p>Próxima fecha: <strong>${dateLabel(r.nextDate)||'—'}</strong><br>Próximos km: <strong>${r.nextKm?Number(r.nextKm).toLocaleString('es-AR')+' km':'—'}</strong></p><div class="card-footer"><span class="badge warn">Pendiente</span><button data-action="whatsapp-reminder" data-id="${r.id}">WhatsApp</button></div></article>`).join('')||'<div class="empty">No hay avisos pendientes.</div>'}</div>`},
@@ -1124,14 +1124,31 @@ function clientAccountEntries(clientId){
 function clientAccountBalance(clientId){
  const e=clientAccountEntries(clientId);return e.length?e[e.length-1].balance:0;
 }
-function clientAccountHtml(clientId){
- const rows=clientAccountEntries(clientId);
- return '<div class="kpi-line"><span>Saldo actual</span><strong>'+money(clientAccountBalance(clientId))+'</strong></div>'+
- (rows.length?'<div class="table-wrap"><table><thead><tr><th>Fecha</th><th>Detalle</th><th>Medio</th><th>Debe</th><th>Haber</th><th>Saldo</th></tr></thead><tbody>'+
- rows.map(e=>'<tr><td>'+dateLabel(e.date)+'</td><td>'+esc(e.description)+'</td><td>'+esc(e.method||'—')+'</td><td>'+(e.debit?money(e.debit):'—')+'</td><td>'+(e.credit?money(e.credit):'—')+'</td><td><strong>'+money(e.balance)+'</strong></td></tr>').join('')+
- '</tbody></table></div>':'<div class="empty">Este cliente todavía no tiene movimientos en cuenta corriente.</div>');
+function clientAccountSummary(clientId,endDate=today()){
+ const receipts=(db.receipts||[]).filter(r=>r.clientId===clientId&&r.issuedAt&&r.date&&r.date<=endDate);
+ const billed=receipts.reduce((s,r)=>s+documentTotal(r),0);
+ const collected=receipts.reduce((s,r)=>s+(r.payments||[]).filter(p=>!p.date||p.date<=endDate).reduce((x,p)=>x+num(p.amount),0),0);
+ const pending=receipts.map(r=>({receipt:r,balance:receiptBalanceAsOf(r,endDate)})).filter(x=>x.balance>0.01).sort((a,b)=>String(a.receipt.date).localeCompare(String(b.receipt.date)));
+ const balance=pending.reduce((s,x)=>s+x.balance,0),oldest=pending[0]?.receipt?.date||'',oldestDays=oldest?Math.max(0,daysBetween(oldest,endDate)):0,lastMovement=clientAccountEntries(clientId).filter(e=>e.date<=endDate).slice(-1)[0]?.date||'';
+ return {billed,collected,balance,pending,oldest,oldestDays,lastMovement};
 }
+function receivableByClient(endDate=today()){return db.clients.map(cl=>({clientId:cl.id,name:cl.name,...clientAccountSummary(cl.id,endDate)})).filter(x=>x.balance>0.01).sort((a,b)=>b.balance-a.balance)}
 
+function clientAccountHtml(clientId){
+ const rows=clientAccountEntries(clientId),s=clientAccountSummary(clientId);
+ return '<div class="metrics"><div class="metric primary"><span>Saldo actual</span><strong>'+money(s.balance)+'</strong></div><div class="metric"><span>Total facturado</span><strong>'+money(s.billed)+'</strong></div><div class="metric"><span>Total cobrado</span><strong>'+money(s.collected)+'</strong></div><div class="metric"><span>Comprobantes pendientes</span><strong>'+s.pending.length+'</strong></div></div>'+
+ (s.balance>0?'<div class="notice" style="margin:12px 0">Deuda más antigua: <strong>'+dateLabel(s.oldest)+'</strong> · antigüedad <strong>'+s.oldestDays+' días</strong>. Último movimiento: '+(dateLabel(s.lastMovement)||'—')+'.</div>':'<div class="notice" style="margin:12px 0">La cuenta corriente no tiene saldo pendiente.</div>')+
+ (s.pending.length?'<h3>Comprobantes pendientes</h3>'+s.pending.map(x=>'<div class="kpi-line"><div><strong>'+esc(x.receipt.number)+'</strong><div class="small muted">'+dateLabel(x.receipt.date)+' · '+esc(bikeName(x.receipt.bikeId))+'</div></div><strong>'+money(x.balance)+'</strong></div>').join(''):'')+
+ '<h3 style="margin-top:18px">Movimientos</h3>'+(rows.length?'<div class="table-wrap"><table><thead><tr><th>Fecha</th><th>Detalle</th><th>Medio</th><th>Debe</th><th>Haber</th><th>Saldo</th></tr></thead><tbody>'+rows.map(e=>'<tr><td>'+dateLabel(e.date)+'</td><td>'+esc(e.description)+'</td><td>'+esc(e.method||'—')+'</td><td>'+(e.debit?money(e.debit):'—')+'</td><td>'+(e.credit?money(e.credit):'—')+'</td><td><strong>'+money(e.balance)+'</strong></td></tr>').join('')+'</tbody></table></div>':'<div class="empty">Este cliente todavía no tiene movimientos en cuenta corriente.</div>');
+}
+function exportClientAccountExcel(clientId){
+ if(!window.XLSX){alert('No se pudo cargar el módulo de Excel.');return}
+ const cl=byId('clients',clientId),s=clientAccountSummary(clientId),rows=clientAccountEntries(clientId),wb=XLSX.utils.book_new();
+ XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet([['ESTADO DE CUENTA'],['Cliente',cl?.name||''],['Fecha',dateLabel(today())],['Saldo actual',s.balance],['Total facturado',s.billed],['Total cobrado',s.collected],['Comprobantes pendientes',s.pending.length],['Deuda más antigua',s.oldest||''],['Antigüedad (días)',s.oldestDays]]),'Resumen');
+ XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(rows.map(e=>({Fecha:e.date,Detalle:e.description,Medio:e.method||'',Debe:e.debit,Haber:e.credit,Saldo:e.balance}))),'Movimientos');
+ XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(s.pending.map(x=>({Fecha:x.receipt.date,Comprobante:x.receipt.number,Moto:bikeName(x.receipt.bikeId),Total:documentTotal(x.receipt),Saldo:x.balance}))),'Pendientes');
+ XLSX.writeFile(wb,'cuenta-corriente-'+String(cl?.name||'cliente').replace(/[^a-z0-9áéíóúñ]+/gi,'-').replace(/^-|-$/g,'')+'.xlsx');toast('Cuenta corriente exportada a Excel.');
+}
 function clientAccountPdfBlob(clientId){
  const jspdf=window.jspdf;if(!jspdf?.jsPDF)throw new Error('No se pudo cargar el generador de PDF');
  const {jsPDF}=jspdf,doc=new jsPDF({unit:'mm',format:'a4'}),s=db.settings,cl=byId('clients',clientId),rows=clientAccountEntries(clientId);
@@ -1148,7 +1165,11 @@ function clientAccountPdfBlob(clientId){
  doc.text('Fecha de emisión: '+dateLabel(today()),15,64);
  doc.text('Cliente: '+(cl?.name||'—'),15,70);
  if(cl?.phone)doc.text('Teléfono: '+cl.phone,15,76);
- let y=88;
+ const summary=clientAccountSummary(clientId);
+ doc.setFont('helvetica','bold');doc.text('Saldo actual: '+money(summary.balance),110,64);
+ doc.setFont('helvetica','normal');doc.text('Facturado: '+money(summary.billed),110,70);doc.text('Cobrado: '+money(summary.collected),110,76);
+ if(summary.oldest)doc.text('Deuda más antigua: '+dateLabel(summary.oldest)+' · '+summary.oldestDays+' días',110,82);
+ let y=92;
  doc.setFont('helvetica','bold');doc.setFontSize(8);
  doc.text('Fecha',15,y);doc.text('Detalle',34,y);doc.text('Medio',96,y);doc.text('Debe',135,y,{align:'right'});doc.text('Haber',164,y,{align:'right'});doc.text('Saldo',195,y,{align:'right'});
  y+=3;doc.line(15,y,195,y);y+=5;doc.setFont('helvetica','normal');
@@ -1279,7 +1300,8 @@ function reportSnapshot(range=managementRange()){
  const openOrders=db.workOrders.filter(o=>!['delivered','cancelled'].includes(o.status)).length;
  const grossMarginPct=revenue?grossProfit/revenue*100:0;
  const netMarginPct=revenue?result/revenue*100:0;
- return {range,periodReceipts,tx,revenueDocs,revenueManual,revenue,otherIncome,itemDirectCost,manualDirectCost,directCost,grossProfit,grossMarginPct,operatingExpenses,result,netMarginPct,cashIn,cashOut,cashNet:cashIn-cashOut,ownerDraw,investments,inventoryPurchases,receivable,payable,stockValue,committedValue,lapsed,topClients,topBikes,topServices,openOrders};
+ const receivableClients=receivableByClient(range.end);
+ return {range,periodReceipts,tx,revenueDocs,revenueManual,revenue,otherIncome,itemDirectCost,manualDirectCost,directCost,grossProfit,grossMarginPct,operatingExpenses,result,netMarginPct,cashIn,cashOut,cashNet:cashIn-cashOut,ownerDraw,investments,inventoryPurchases,receivable,payable,receivableClients,stockValue,committedValue,lapsed,topClients,topBikes,topServices,openOrders};
 }
 function managementSummaryRows(r){
  return [
@@ -1323,8 +1345,10 @@ function exportManagementExcel(){
  XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(r.periodReceipts.map(x=>({
   Fecha:x.date,Comprobante:x.number,Cliente:clientName(x.clientId),Total:documentTotal(x),Costo_directo:receiptDirectCost(x),Margen:documentTotal(x)-receiptDirectCost(x)
  }))),'Ventas');
- const cxc=(db.receipts||[]).filter(x=>x.issuedAt&&receiptBalanceAsOf(x,r.range.end)>0).map(x=>({Fecha:x.date,Comprobante:x.number,Cliente:clientName(x.clientId),Saldo:receiptBalanceAsOf(x,r.range.end)}));
+ const cxc=r.receivableClients.map(x=>({Cliente:x.name,Saldo:x.balance,Comprobantes_pendientes:x.pending.length,Deuda_mas_antigua:x.oldest,Antiguedad_dias:x.oldestDays,Ultimo_movimiento:x.lastMovement}));
  XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(cxc),'A cobrar');
+ const cxcDetail=(db.receipts||[]).filter(x=>x.issuedAt&&receiptBalanceAsOf(x,r.range.end)>0).map(x=>({Fecha:x.date,Comprobante:x.number,Cliente:clientName(x.clientId),Saldo:receiptBalanceAsOf(x,r.range.end)}));
+ XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(cxcDetail),'A cobrar detalle');
  const cxp=(db.purchases||[]).filter(x=>purchaseBalanceAsOf(x,r.range.end)>0).map(x=>({Fecha:x.date,Proveedor:supplierName(x.supplierId),Referencia:x.reference||'',Saldo:purchaseBalanceAsOf(x,r.range.end)}));
  XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(cxp),'A pagar');
  const stock=db.products.map(p=>({Codigo:p.code,Articulo:p.name,Stock_fisico:num(p.stock),Comprometido:productCommitted(p.id),Disponible:productAvailable(p.id),Costo_promedio:num(p.avgCost||p.lastCost),Valor_stock:num(p.stock)*num(p.avgCost||p.lastCost)}));
@@ -1472,7 +1496,8 @@ function action(a,id){
   const activeCount=(db.settings.paymentMethods||[]).filter(x=>x.active!==false).length;
   if(pm.active!==false&&activeCount<=1){alert('Debe quedar al menos una forma de pago activa.');return}
   pm.active=pm.active===false;save(pm.active?'Forma de pago activada.':'Forma de pago desactivada.');return}
- if(a==='client-account'){const cl=byId('clients',id);if(!cl)return;openDialog('Cuenta corriente',cl.name,clientAccountHtml(cl.id)+'<div class="hero-actions" style="margin-top:14px"><button type="button" class="secondary" data-action="client-account-pdf" data-id="'+cl.id+'">Generar PDF</button><button type="button" data-action="client-account-share" data-id="'+cl.id+'">Compartir</button></div>',()=>{},false);return}
+ if(a==='client-account'){const cl=byId('clients',id);if(!cl)return;openDialog('Cuenta corriente',cl.name,clientAccountHtml(cl.id)+'<div class="hero-actions" style="margin-top:14px"><button type="button" class="secondary" data-action="client-account-excel" data-id="'+cl.id+'">Excel</button><button type="button" class="secondary" data-action="client-account-pdf" data-id="'+cl.id+'">PDF</button><button type="button" data-action="client-account-share" data-id="'+cl.id+'">Compartir</button></div>',()=>{},false);return}
+ if(a==='client-account-excel'){exportClientAccountExcel(id);return}
  if(a==='client-account-pdf'){downloadClientAccountPdf(id);return}
  if(a==='client-account-share'){shareClientAccount(id);return}
  if(a==='new-client'||a==='edit-client'){const c=id?byId('clients',id):{};openDialog(id?'Editar cliente':'Nuevo cliente','Clientes',`<div class="form-grid">${field('Nombre y apellido','name',c.name,'text','required')}${field('WhatsApp / teléfono','phone',c.phone,'tel')}${field('Correo','email',c.email,'email')}${field('Domicilio','address',c.address)}<label class="field full"><span>Notas</span><textarea name="notes" rows="3">${esc(c.notes||'')}</textarea></label></div>`,f=>{const o={id:id||uid(),name:f.get('name'),phone:f.get('phone'),email:f.get('email'),address:f.get('address'),notes:f.get('notes')};if(id)Object.assign(c,o);else db.clients.push(o);save('Cliente guardado.')});return}
