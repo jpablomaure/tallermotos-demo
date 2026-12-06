@@ -50,9 +50,9 @@
 
   <dialog id="formDialog" class="modal">
     <form method="dialog" class="modal-card" id="dialogForm">
-      <div class="modal-head"><div><p class="eyebrow" id="dialogEyebrow"></p><h2 id="dialogTitle"></h2></div><button value="cancel" class="icon-btn" aria-label="Cerrar">×</button></div>
+      <div class="modal-head"><div><p class="eyebrow" id="dialogEyebrow"></p><h2 id="dialogTitle"></h2></div><button type="button" id="dialogClose" class="icon-btn" aria-label="Cerrar">×</button></div>
       <div id="dialogBody" class="modal-body"></div>
-      <div class="modal-actions"><button value="cancel" class="secondary">Cancelar</button><button type="button" id="dialogSave">Guardar</button></div>
+      <div class="modal-actions"><button type="button" id="dialogCancel" class="secondary">Cancelar</button><button type="button" id="dialogSave">Guardar</button></div>
     </form>
   </dialog>
 
@@ -68,7 +68,7 @@
   <div id="toast" class="toast"></div>
   <script>
 'use strict';
-const APP_VERSION='0.1.0';
+const APP_VERSION='0.1.1';
 const STORE_KEY='taller_motos_web_v01';
 const $=s=>document.querySelector(s); const $$=s=>[...document.querySelectorAll(s)];
 const uid=()=>crypto.randomUUID?.()||`${Date.now()}-${Math.random().toString(16).slice(2)}`;
@@ -156,7 +156,8 @@ function txTable(rows){return `<div class="table-wrap"><table><thead><tr><th>Fec
 
 function field(label,name,value='',type='text',extra=''){return `<label class="field"><span>${label}</span><input name="${name}" type="${type}" value="${esc(value)}" ${extra}></label>`}
 function selectField(label,name,opts,value=''){return `<label class="field"><span>${label}</span><select name="${name}">${opts.map(o=>`<option value="${esc(o[0])}" ${String(o[0])===String(value)?'selected':''}>${esc(o[1])}</option>`).join('')}</select></label>`}
-function openDialog(title,eyebrow,body,onSave,showSave=true){$('#dialogTitle').textContent=title;$('#dialogEyebrow').textContent=eyebrow;$('#dialogBody').innerHTML=body;$('#dialogSave').classList.toggle('hidden',!showSave);$('#dialogSave').onclick=()=>{const form=new FormData($('#dialogForm')); if(onSave(form)!==false)$('#formDialog').close()};$('#formDialog').showModal()}
+function openDialog(title,eyebrow,body,onSave,showSave=true){$('#dialogTitle').textContent=title;$('#dialogEyebrow').textContent=eyebrow;$('#dialogBody').innerHTML=body;$('#dialogSave').classList.toggle('hidden',!showSave);$('#dialogSave').onclick=()=>{const formEl=$('#dialogForm');if(!formEl.reportValidity())return;const form=new FormData(formEl);if(onSave(form)!==false)$('#formDialog').close()};$('#formDialog').showModal()}
+$('#dialogClose').onclick=$('#dialogCancel').onclick=()=>$('#formDialog').close();
 function nextNo(prefix,list){const n=Math.max(0,...list.map(x=>Number(String(x.number||'').replace(/\D/g,''))||0))+1;return `${prefix}-${String(n).padStart(6,'0')}`}
 
 function action(a,id){
