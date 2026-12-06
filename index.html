@@ -445,7 +445,7 @@ function bindView(){
  $$('[data-filter]').forEach(el=>el.onclick=()=>{const t=el.dataset.filter; if(t==='low-stock')navigate('products'); else if(t==='open-orders')navigate('orders'); else navigate(t)});
  const search=$('[data-search]'); if(search)search.oninput=()=>filterRows(search.value);
  const orderFilter=$('#orderStatusFilter');if(orderFilter)orderFilter.onchange=()=>{orderStatusFilter=orderFilter.value;render()};
- $('[data-period-mode]').forEach(el=>el.onclick=()=>{managementPeriod.mode=el.dataset.periodMode;render()});
+ $$('[data-period-mode]').forEach(el=>el.onclick=()=>{managementPeriod.mode=el.dataset.periodMode;render()});
 }
 function filterRows(q){q=q.toLowerCase();$$('[data-rowtext]').forEach(el=>el.classList.toggle('hidden',!el.dataset.rowtext.toLowerCase().includes(q)))}
 
