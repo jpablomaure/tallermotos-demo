@@ -80,7 +80,7 @@
   <div id="toast" class="toast"></div>
   <script>
 'use strict';
-const APP_VERSION='0.10.2';
+const APP_VERSION='0.10.3';
 const DATA_SCHEMA_VERSION=9;
 const STORE_KEY='taller_motos_web_v01';
 const MIGRATION_BACKUP_KEY='taller_motos_web_pre_migration_backup';
@@ -448,7 +448,7 @@ purchases(){return `<div class="hero-row"><div><h2>Compras y proveedores</h2><p 
 services(){return `<div class="hero-row"><div><h2>Servicios y mantenimientos</h2><p class="muted small">Precios, costos estimados y periodicidad por km/tiempo.</p></div><button data-action="new-service">+ Servicio</button></div><div class="cards">${db.services.map(s=>`<article class="card"><h3>${esc(s.name)}</h3><p>Precio: <strong>${money(s.price)}</strong> · costo est.: ${money(s.estimatedCost)}</p><p>Cada ${s.intervalKm?`${Number(s.intervalKm).toLocaleString('es-AR')} km`: '—'} / ${s.intervalMonths?`${s.intervalMonths} meses`:'—'}</p><div class="card-footer"><span class="badge">Margen estimado ${s.price?(((s.price-s.estimatedCost)/s.price)*100).toFixed(0):0}%</span><button class="secondary" data-action="edit-service" data-id="${s.id}">Editar</button></div></article>`).join('')}</div>`},
  orders(){const rows=db.workOrders.slice().sort((a,b)=>b.date.localeCompare(a.date));return `<div class="hero-row"><div><h2>Órdenes de trabajo</h2><p class="muted small">Los productos de órdenes abiertas quedan comprometidos; al pasar a Terminado se descuentan del stock físico.</p></div><button data-action="new-order">+ Orden de trabajo</button></div><section class="panel"><div class="table-wrap"><table><thead><tr><th>OT</th><th>Fecha</th><th>Cliente / Moto</th><th>Km</th><th>Motivo</th><th>Total</th><th>Estado</th><th></th></tr></thead><tbody>${rows.map(o=>`<tr><td><strong>${esc(o.number)}</strong></td><td>${dateLabel(o.date)}</td><td>${esc(clientName(o.clientId))}<br><span class="small muted">${esc(bikeName(o.bikeId))}</span></td><td>${Number(o.km||0).toLocaleString('es-AR')}</td><td>${esc(o.reportedIssue)}</td><td>${money(documentTotal(o))}</td><td>${statusBadge(o.status)}</td><td><button class="secondary" data-action="edit-order" data-id="${o.id}">Abrir</button></td></tr>`).join('')}</tbody></table></div></section>`},
 quotes(){return `<div class="hero-row"><div><h2>Presupuestos</h2><p class="muted small">Productos, servicios y conceptos libres. El total se calcula desde los renglones.</p></div><button data-action="new-quote">+ Presupuesto</button></div>${db.quotes.length?`<div class="cards">${db.quotes.map(q=>`<article class="card"><h3>${esc(q.number)}</h3><p>${esc(clientName(q.clientId))} · ${esc(bikeName(q.bikeId))}</p><p>${statusBadge(q.status)}</p><div class="card-footer"><span class="money">${money(documentTotal(q))}</span><div class="table-actions"><button class="secondary" data-action="view-quote" data-id="${q.id}">Abrir</button><button class="secondary" data-action="quote-pdf" data-id="${q.id}">PDF</button><button data-action="quote-share" data-id="${q.id}">Compartir</button></div></div></article>`).join('')}</div>`:'<section class="panel"><div class="empty">Todavía no hay presupuestos.</div></section>'}`},
- receipts(){const rows=(db.receipts||[]).slice().sort((a,b)=>(b.date||'').localeCompare(a.date||''));return `<div class="hero-row"><div><h2>Comprobantes no fiscales</h2><p class="muted small">Trabajos terminados, ventas directas, saldos pendientes y cobros.</p></div><div class="hero-actions"><button class="secondary" data-action="collect-client">Registrar cobro</button><button data-action="new-receipt">+ Venta / comprobante</button></div></div><section class="panel"><div class="table-wrap"><table><thead><tr><th>Comprobante</th><th>Fecha</th><th>Cliente</th><th>Total</th><th>Cobrado</th><th>Saldo</th><th>Estado</th><th></th></tr></thead><tbody>${rows.map(r=>`<tr><td><strong>${esc(r.number)}</strong><br><span class="small muted">${r.workOrderId?'Desde OT':'Venta directa'}</span></td><td>${dateLabel(r.date)}</td><td>${esc(clientName(r.clientId))}</td><td>${money(documentTotal(r))}</td><td>${money(receiptPaid(r))}</td><td>${money(receiptBalance(r))}</td><td>${statusBadge(receiptStatus(r))}</td><td><button class="secondary" data-action="view-receipt" data-id="${r.id}">Abrir</button></td></tr>`).join('')||'<tr><td colspan="8" class="empty">Todavía no hay comprobantes.</td></tr>'}</tbody></table></div></section>`},
+ receipts(){const rows=(db.receipts||[]).slice().sort((a,b)=>(b.date||'').localeCompare(a.date||''));return `<div class="hero-row"><div><h2>Comprobantes no fiscales</h2><p class="muted small">Trabajos terminados, ventas directas, saldos pendientes y cobros.</p></div><div class="hero-actions"><button class="secondary" data-action="collect-client">Registrar cobro</button><button data-action="new-receipt">+ Venta / comprobante</button></div></div><section class="panel"><div class="table-wrap"><table><thead><tr><th>Comprobante</th><th>Fecha</th><th>Cliente</th><th>Total</th><th>Cobrado</th><th>Saldo</th><th>Estado</th><th></th></tr></thead><tbody>${rows.map(r=>`<tr><td><strong>${esc(r.number)}</strong><br><span class="small muted">${receiptOrderIds(r).length>1?receiptOrderIds(r).length+' OT':(r.workOrderId?'Desde OT':'Venta directa')}</span></td><td>${dateLabel(r.date)}</td><td>${esc(clientName(r.clientId))}</td><td>${money(documentTotal(r))}</td><td>${money(receiptPaid(r))}</td><td>${money(receiptBalance(r))}</td><td>${statusBadge(receiptStatus(r))}</td><td><button class="secondary" data-action="view-receipt" data-id="${r.id}">Abrir</button></td></tr>`).join('')||'<tr><td colspan="8" class="empty">Todavía no hay comprobantes.</td></tr>'}</tbody></table></div></section>`},
 cash(){const r=reportSnapshot();return `<div class="hero-row"><div><h2>Caja y flujo de fondos</h2><p class="muted small">Sólo dinero efectivamente cobrado o pagado.</p></div><div class="hero-actions"><button class="secondary" data-action="export-cash-excel">Excel</button><button class="secondary" data-action="export-cash-pdf">PDF</button><button class="secondary" data-action="owner-draw">Retiro / sueldo</button><button data-action="new-transaction">+ Movimiento</button></div></div>${periodControlsHtml()}<div class="metrics"><div class="metric"><span>Entradas del período</span><strong>${money(r.cashIn)}</strong></div><div class="metric"><span>Salidas del período</span><strong>${money(r.cashOut)}</strong></div><div class="metric primary"><span>Flujo neto</span><strong>${money(r.cashNet)}</strong></div><div class="metric"><span>Retiros del titular</span><strong>${money(r.ownerDraw)}</strong></div><div class="metric"><span>Inversiones</span><strong>${money(r.investments)}</strong></div></div><section class="panel"><div class="panel-head"><h3>Movimientos del período</h3><span class="small muted">${esc(managementPeriodLabel())}</span></div>${txTable(r.tx.slice().sort((a,b)=>b.date.localeCompare(a.date)))}</section>`},
  reports(){const r=reportSnapshot();const opByCat=new Map();for(const t of r.tx){if(transactionNature(t)!=='operating_expense')continue;opByCat.set(t.category||'Sin categoría',(opByCat.get(t.category||'Sin categoría')||0)+num(t.amount))}const ops=[...opByCat.entries()].sort((a,b)=>b[1]-a[1]);return `<div class="hero-row"><div><h2>Informes de gestión</h2><p class="muted small">Rentabilidad, caja, deudas, stock y actividad del taller.</p></div><div class="hero-actions"><button class="secondary" data-action="export-management-excel">Exportar Excel</button><button class="secondary" data-action="export-management-pdf">Exportar PDF</button></div></div>${periodControlsHtml()}
  <div class="metrics">
@@ -981,8 +981,14 @@ function receiptPdfBlob(r){
  doc.setFont('helvetica','bold');doc.setFontSize(15);doc.text('COMPROBANTE NO FISCAL '+(r.number||''),15,56);
  doc.setFont('helvetica','normal');doc.setFontSize(9);doc.text('Fecha: '+dateLabel(r.date),15,63);
  doc.text('Cliente: '+(client?.name||'—'),15,69);
- doc.text('Moto: '+(bike?(bike.brand+' '+bike.model+(bike.plate?' · '+bike.plate:'')):'—'),15,75);
- let y=85;
+ const orderIds=receiptOrderIds(r);
+ if(orderIds.length>1){
+   doc.text('Órdenes: '+orderIds.map(oid=>byId('workOrders',oid)?.number||'').filter(Boolean).join(', '),15,75);
+   doc.text('Motos: '+orderIds.map(oid=>{const o=byId('workOrders',oid);return o?bikeName(o.bikeId):''}).filter(Boolean).join(' / '),15,81);
+ }else{
+   doc.text('Moto: '+(bike?(bike.brand+' '+bike.model+(bike.plate?' · '+bike.plate:'')):'—'),15,75);
+ }
+ let y=orderIds.length>1?91:85;
  if(r.workDescription){doc.setFont('helvetica','bold');doc.text('Trabajo realizado',15,y);y+=5;doc.setFont('helvetica','normal');const lines=doc.splitTextToSize(String(r.workDescription),180);doc.text(lines,15,y);y+=lines.length*4.5+5}
  doc.setFont('helvetica','bold');doc.setFontSize(8);
  doc.text('Cant.',15,y);doc.text('Descripción',32,y);doc.text('Unitario',145,y,{align:'right'});doc.text('Importe',195,y,{align:'right'});y+=3;doc.line(15,y,195,y);y+=5;
@@ -1671,7 +1677,7 @@ function action(a,id){
    field('Descripción','name',p.name,'text','required')+field('Marca','brand',p.brand)+field('Categoría','category',p.category)+
    selectField('Proveedor habitual','supplierId',[['','Sin proveedor'],...db.suppliers.map(s=>[s.id,s.name])],p.supplierId)+
    '<details class="field full"><summary><strong>+ Cargar proveedor nuevo</strong></summary><div class="form-grid" style="margin-top:10px">'+
-   field('Nombre / razón social','newSupplierName')+field('CUIT','newSupplierTaxId')+field('Teléfono','newSupplierPhone','tel')+field('Correo','newSupplierEmail','email')+
+   field('Nombre / razón social','newSupplierName')+field('CUIT','newSupplierTaxId')+field('Teléfono','newSupplierPhone','','tel')+field('Correo','newSupplierEmail','','email')+
    '</div></details>'+
    field('Stock','stock',p.stock??0,'number','step="0.01"')+field('Stock mínimo','minStock',p.minStock??1,'number','step="0.01"')+
    field('Costo promedio','avgCost',p.avgCost??0,'number','step="0.01"')+field('Último costo','lastCost',p.lastCost??0,'number','step="0.01"')+
@@ -1716,7 +1722,7 @@ function action(a,id){
    field('Fecha','date',today(),'date','required')+
    selectField('Proveedor','supplierId',[['','Elegir proveedor existente'],...db.suppliers.map(s=>[s.id,s.name])])+
    '<details class="field full"><summary><strong>+ El proveedor no existe</strong></summary><div class="form-grid" style="margin-top:10px">'+
-   field('Nombre / razón social','newSupplierName')+field('CUIT','newSupplierTaxId')+field('Teléfono','newSupplierPhone','tel')+field('Correo','newSupplierEmail','email')+'</div></details>'+
+   field('Nombre / razón social','newSupplierName')+field('CUIT','newSupplierTaxId')+field('Teléfono','newSupplierPhone','','tel')+field('Correo','newSupplierEmail','','email')+'</div></details>'+
    field('Comprobante / referencia','reference')+
    selectField('Artículo','productId',[['','Elegir artículo existente'],...db.products.map(p=>[p.id,p.code+' · '+p.name])])+
    '<details class="field full"><summary><strong>+ El artículo no existe</strong></summary><div class="form-grid" style="margin-top:10px">'+
@@ -1919,7 +1925,7 @@ function action(a,id){
    '<button type="button" class="secondary" data-action="receipt-pdf" data-id="'+r.id+'">PDF</button><button type="button" class="secondary" data-action="receipt-share" data-id="'+r.id+'">Compartir</button>'+(receiptBalance(r)>0?'<button type="button" data-action="collect-receipt" data-id="'+r.id+'">Registrar cobro</button>':'');
   openDialog(r.number,'Comprobante no fiscal',
    '<div class="kpi-line"><span>Cliente</span><strong>'+esc(clientName(r.clientId))+'</strong></div>'+
-   '<div class="kpi-line"><span>Moto</span><strong>'+esc(bikeName(r.bikeId))+'</strong></div>'+
+   '<div class="kpi-line"><span>Moto</span><strong>'+esc(receiptOrderIds(r).length>1?receiptOrderIds(r).map(oid=>{const o=byId('workOrders',oid);return o?o.number+' · '+bikeName(o.bikeId):''}).filter(Boolean).join(' / '):bikeName(r.bikeId))+'</strong></div>'+
    '<div class="kpi-line"><span>Estado</span>'+statusBadge(receiptStatus(r))+'</div>'+
    '<div class="kpi-line"><span>Total</span><strong>'+money(documentTotal(r))+'</strong></div>'+
    '<div class="kpi-line"><span>Cobrado</span><strong>'+money(receiptPaid(r))+'</strong></div>'+
