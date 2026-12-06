@@ -68,8 +68,10 @@
   <div id="toast" class="toast"></div>
   <script>
 'use strict';
-const APP_VERSION='0.1.1';
+const APP_VERSION='0.1.2';
+const DATA_SCHEMA_VERSION=1;
 const STORE_KEY='taller_motos_web_v01';
+const MIGRATION_BACKUP_KEY='taller_motos_web_pre_migration_backup';
 const $=s=>document.querySelector(s); const $$=s=>[...document.querySelectorAll(s)];
 const uid=()=>crypto.randomUUID?.()||`${Date.now()}-${Math.random().toString(16).slice(2)}`;
 const today=()=>new Date().toISOString().slice(0,10);
@@ -86,7 +88,7 @@ const MOBILE=['dashboard','orders','products','cash','more'];
 
 function seed(){
  const c1=uid(),b1=uid(),s1=uid(),p1=uid(),p2=uid(),sup1=uid(),wo1=uid();
- return {version:APP_VERSION,settings:{businessName:'Taller de Motos',currency:'ARS',targetMargin:35},
+ return {version:APP_VERSION,schemaVersion:DATA_SCHEMA_VERSION,settings:{businessName:'Taller de Motos',currency:'ARS',targetMargin:35},
  clients:[{id:c1,name:'Cliente Demo',phone:'2615551212',email:'cliente@demo.com',address:'Mendoza',notes:''}],
  bikes:[{id:b1,clientId:c1,brand:'Honda',model:'Wave 110',plate:'A123BCD',year:2023,currentKm:14520,notes:''}],
  suppliers:[{id:sup1,name:'Repuestos Cuyo',phone:'2614440000',email:'ventas@repuestoscuyo.demo'}],
@@ -102,9 +104,60 @@ function seed(){
  serviceRecords:[{id:uid(),date:'2026-10-01',clientId:c1,bikeId:b1,serviceId:s1,description:'Cambio de aceite',km:12000,nextKm:15000,nextDate:'2027-02-01',closed:false}],
  stockMovements:[]};
 }
+function ensureDataShape(data){
+ const d=(data&&typeof data==='object')?data:{};
+ d.settings={businessName:'Taller de Motos',currency:'ARS',targetMargin:35,...(d.settings||{})};
+ for(const k of ['clients','bikes','suppliers','products','services','purchases','workOrders','quotes','transactions','serviceRecords','stockMovements']){
+   if(!Array.isArray(d[k]))d[k]=[];
+ }
+ return d;
+}
+function migrateData(raw){
+ let d=ensureDataShape(raw);
+ let v=Number(d.schemaVersion||0);
+ if(v<1){
+   // Esquema base web. Sólo agrega estructura faltante; nunca elimina registros existentes.
+   d=ensureDataShape(d);
+   v=1;
+ }
+ d.schemaVersion=v;
+ d.version=APP_VERSION;
+ return d;
+}
+function backupBeforeMigration(rawText){
+ try{if(rawText)localStorage.setItem(MIGRATION_BACKUP_KEY,rawText)}catch(e){console.warn('No se pudo crear respaldo local previo a migración',e)}
+}
+function load(){
+ const raw=localStorage.getItem(STORE_KEY);
+ if(!raw){
+   const fresh=seed();
+   localStorage.setItem(STORE_KEY,JSON.stringify(fresh));
+   return fresh;
+ }
+ try{
+   const parsed=JSON.parse(raw);
+   const oldSchema=Number(parsed?.schemaVersion||0);
+   if(oldSchema<DATA_SCHEMA_VERSION)backupBeforeMigration(raw);
+   const migrated=migrateData(parsed);
+   if(oldSchema<DATA_SCHEMA_VERSION||migrated.version!==parsed.version){
+     localStorage.setItem(STORE_KEY,JSON.stringify(migrated));
+   }
+   return migrated;
+ }catch(e){
+   console.error('No se pudo leer la base local. No se sobrescribirá.',e);
+   const backup=localStorage.getItem(MIGRATION_BACKUP_KEY);
+   if(backup){try{return migrateData(JSON.parse(backup))}catch{}}
+   window.__DATA_LOAD_ERROR=true;
+   return ensureDataShape({version:APP_VERSION,schemaVersion:DATA_SCHEMA_VERSION});
+ }
+}
 let db=load(); let currentView='dashboard'; let deferredInstall=null; let scannerStream=null; let scannerTimer=null; let scannerCallback=null;
-function load(){try{const x=JSON.parse(localStorage.getItem(STORE_KEY));return x&&x.clients?x:seed()}catch{return seed()}}
-function save(msg){localStorage.setItem(STORE_KEY,JSON.stringify(db)); if(msg)toast(msg); render();}
+function save(msg){
+ if(window.__DATA_LOAD_ERROR){toast('No se guardó: hay un problema con los datos locales.');return}
+ localStorage.setItem(STORE_KEY,JSON.stringify(db));
+ if(msg)toast(msg);
+ render();
+}
 function byId(list,id){return db[list]?.find(x=>x.id===id)}
 function clientName(id){return byId('clients',id)?.name||'—'}
 function bikeName(id){const b=byId('bikes',id);return b?`${b.brand} ${b.model}${b.plate?` · ${b.plate}`:''}`:'—'}
@@ -149,7 +202,7 @@ const views={
  quotes(){return `<div class="hero-row"><div><h2>Presupuestos</h2><p class="muted small">Preparados para vincularse con órdenes de trabajo y aceptación online.</p></div><button data-action="new-quote">+ Presupuesto</button></div>${db.quotes.length?`<div class="cards">${db.quotes.map(q=>`<article class="card"><h3>${esc(q.number)}</h3><p>${esc(clientName(q.clientId))} · ${esc(bikeName(q.bikeId))}</p><p>${statusBadge(q.status)}</p><div class="card-footer"><span class="money">${money(q.total)}</span><button class="secondary" data-action="view-quote" data-id="${q.id}">Abrir</button></div></article>`).join('')}</div>`:'<section class="panel"><div class="empty">Todavía no hay presupuestos. En la próxima iteración el presupuesto podrá generarse desde una OT y enviarse como PDF o enlace de aceptación.</div></section>'}`},
  cash(){const m=monthKey();const tx=db.transactions.filter(t=>t.date?.startsWith(m));const inc=tx.filter(t=>t.type==='income').reduce((s,t)=>s+num(t.amount),0),exp=tx.filter(t=>t.type==='expense').reduce((s,t)=>s+num(t.amount),0);return `<div class="hero-row"><div><h2>Caja y resultado</h2><p class="muted small">Movimientos de efectivo, banco, Mercado Pago y otros medios.</p></div><button data-action="new-transaction">+ Movimiento</button></div><div class="metrics"><div class="metric"><span>Ingresos</span><strong>${money(inc)}</strong></div><div class="metric"><span>Gastos</span><strong>${money(exp)}</strong></div><div class="metric primary"><span>Resultado</span><strong>${money(inc-exp)}</strong></div></div><section class="panel">${txTable(db.transactions.slice().sort((a,b)=>b.date.localeCompare(a.date)))}</section>`},
  reminders(){const due=db.serviceRecords.filter(r=>!r.closed).sort((a,b)=>(a.nextDate||'9999').localeCompare(b.nextDate||'9999'));return `<div class="hero-row"><div><h2>Avisos de mantenimiento</h2><p class="muted small">Por fecha y kilometraje, lo que ocurra primero.</p></div></div><div class="cards">${due.map(r=>`<article class="card"><h3>${esc(r.description)}</h3><p>${esc(clientName(r.clientId))} · ${esc(bikeName(r.bikeId))}</p><p>Próxima fecha: <strong>${dateLabel(r.nextDate)||'—'}</strong><br>Próximos km: <strong>${r.nextKm?Number(r.nextKm).toLocaleString('es-AR')+' km':'—'}</strong></p><div class="card-footer"><span class="badge warn">Pendiente</span><button data-action="whatsapp-reminder" data-id="${r.id}">WhatsApp</button></div></article>`).join('')||'<div class="empty">No hay avisos pendientes.</div>'}</div>`},
- settings(){return `<div class="hero-row"><div><h2>Configuración</h2><p class="muted small">Esta versión usa datos locales solamente para probar la interfaz. La versión alojada reemplazará esto por API + MySQL.</p></div></div><div class="grid-2"><section class="panel"><div class="panel-head"><h3>Aplicación</h3></div><div class="kpi-line"><span>Versión</span><strong>${APP_VERSION}</strong></div><div class="kpi-line"><span>Destino</span><strong>taller.mymcontable.com.ar</strong></div><div class="kpi-line"><span>Modo</span><span class="badge warn">Demo local</span></div></section><section class="panel"><div class="panel-head"><h3>Respaldo de esta demo</h3></div><p class="small muted">Sirve sólo mientras probamos. En producción los datos vivirán en MySQL.</p><div class="hero-actions"><button data-action="export-json">Exportar JSON</button><button class="secondary" data-action="reset-demo">Restablecer demo</button></div></section></div><section class="panel"><div class="panel-head"><h3>Arquitectura prevista</h3></div><p class="small">PWA instalable + API web + MySQL/MariaDB + almacenamiento de fotos/documentos + usuarios y permisos. La capa de datos de esta interfaz está aislada para sustituir el almacenamiento local por la API sin rehacer las pantallas.</p></section>`}
+ settings(){return `<div class="hero-row"><div><h2>Configuración</h2><p class="muted small">Esta versión usa datos locales solamente para probar la interfaz. La versión alojada reemplazará esto por API + MySQL.</p></div></div><div class="grid-2"><section class="panel"><div class="panel-head"><h3>Aplicación</h3></div><div class="kpi-line"><span>Versión</span><strong>${APP_VERSION}</strong></div><div class="kpi-line"><span>Esquema de datos</span><strong>${DATA_SCHEMA_VERSION}</strong></div><div class="kpi-line"><span>Destino</span><strong>taller.mymcontable.com.ar</strong></div><div class="kpi-line"><span>Modo</span><span class="badge warn">Demo local</span></div></section><section class="panel"><div class="panel-head"><h3>Respaldo de esta demo</h3></div><p class="small muted">Sirve sólo mientras probamos. En producción los datos vivirán en MySQL.</p><div class="hero-actions"><button data-action="export-json">Exportar JSON</button><button class="secondary" data-action="reset-demo">Restablecer demo</button></div></section></div><section class="panel"><div class="panel-head"><h3>Arquitectura prevista</h3></div><p class="small">PWA instalable + API web + MySQL/MariaDB + almacenamiento de fotos/documentos + usuarios y permisos. La capa de datos de esta interfaz está aislada para sustituir el almacenamiento local por la API sin rehacer las pantallas.</p></section>`}
 };
 
 function txTable(rows){return `<div class="table-wrap"><table><thead><tr><th>Fecha</th><th>Tipo</th><th>Categoría</th><th>Descripción</th><th>Medio</th><th>Importe</th></tr></thead><tbody>${rows.map(t=>`<tr><td>${dateLabel(t.date)}</td><td><span class="badge ${t.type==='income'?'ok':'danger'}">${t.type==='income'?'Ingreso':'Gasto'}</span></td><td>${esc(t.category)}</td><td>${esc(t.description)}</td><td>${esc(t.method||'—')}</td><td class="money ${t.type==='income'?'positive':'negative'}">${t.type==='income'?'+':'−'} ${money(t.amount)}</td></tr>`).join('')||'<tr><td colspan="6" class="empty">Sin movimientos</td></tr>'}</tbody></table></div>`}
