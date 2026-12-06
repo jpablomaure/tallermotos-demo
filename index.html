@@ -74,8 +74,8 @@
   <div id="toast" class="toast"></div>
   <script>
 'use strict';
-const APP_VERSION='0.4.0';
-const DATA_SCHEMA_VERSION=4;
+const APP_VERSION='0.5.0';
+const DATA_SCHEMA_VERSION=5;
 const STORE_KEY='taller_motos_web_v01';
 const MIGRATION_BACKUP_KEY='taller_motos_web_pre_migration_backup';
 const IMPORT_BACKUP_KEY='taller_motos_web_pre_import_backup';
@@ -170,6 +170,11 @@ function migrateData(raw){
    for(const p of d.purchases||[])if(!Array.isArray(p.payments))p.payments=[];
    for(const r of d.receipts||[]){if(!Array.isArray(r.items))r.items=[];if(!Array.isArray(r.payments))r.payments=[]}
    v=4;
+ }
+ if(v<5){
+   for(const o of d.workOrders||[]){if(!Array.isArray(o.items))o.items=[];if(typeof o.stockApplied!=='boolean')o.stockApplied=false}
+   for(const r of d.receipts||[]){if(!Array.isArray(r.items))r.items=[];if(!Array.isArray(r.payments))r.payments=[]}
+   v=5;
  }
  d.schemaVersion=v;
  d.version=APP_VERSION;
@@ -317,8 +322,8 @@ const views={
  <section class="panel"><div class="panel-head"><h3>Stock crítico</h3><button class="ghost" data-nav="products">Inventario</button></div>${low.length?low.slice(0,5).map(p=>`<div class="kpi-line"><div><strong>${esc(p.name)}</strong><div class="small muted">${esc(p.code)} · mínimo ${p.minStock}</div></div><span class="badge danger">${p.stock} u.</span></div>`).join(''):'<div class="empty">Stock dentro de mínimos.</div>'}</section></div>
  <section class="panel"><div class="panel-head"><h3>Últimos movimientos</h3><button class="ghost" data-nav="cash">Ver caja</button></div>${txTable(db.transactions.slice().sort((a,b)=>b.date.localeCompare(a.date)).slice(0,7))}</section>`},
  clients(){return `<div class="hero-row"><div><h2>Clientes y motos</h2><p class="muted small">Ficha única de cada cliente y el historial de sus motos.</p></div><div class="hero-actions"><button data-action="new-client">+ Cliente</button><button class="secondary" data-action="new-bike">+ Moto</button></div></div><div class="toolbar"><div class="search"><input data-search placeholder="Buscar cliente, teléfono, patente, marca…"></div></div><div class="cards">${db.clients.map(c=>{const bikes=db.bikes.filter(b=>b.clientId===c.id);return `<article class="card" data-rowtext="${esc(`${c.name} ${c.phone} ${bikes.map(b=>`${b.brand} ${b.model} ${b.plate}`).join(' ')}`)}"><h3>${esc(c.name)}</h3><p>${esc(c.phone||'Sin teléfono')} · ${esc(c.email||'Sin correo')}</p><p>${bikes.length?bikes.map(b=>`${esc(b.brand)} ${esc(b.model)} · ${esc(b.plate||'s/p')} · ${num(b.currentKm).toLocaleString('es-AR')} km`).join('<br>'):'Sin motos cargadas'}</p><div class="card-footer"><span class="badge">${bikes.length} moto(s)</span><div class="table-actions"><button class="secondary" data-action="edit-client" data-id="${c.id}">Editar</button><button data-action="new-bike-client" data-id="${c.id}">+ Moto</button></div></div></article>`}).join('')||'<div class="empty">No hay clientes.</div>'}</div>`},
- products(){return `<div class="hero-row"><div><h2>Artículos, costos y márgenes</h2><p class="muted small">Costo promedio, último costo, precio, margen y código de barras.</p></div><div class="hero-actions"><button class="secondary" data-action="scan-find-product">📷 Escanear</button><button data-action="new-product">+ Artículo</button></div></div><div class="toolbar"><div class="search"><input data-search placeholder="Buscar código, barra, descripción, marca…"></div></div><section class="panel"><div class="table-wrap"><table><thead><tr><th>Código</th><th>Artículo</th><th>Stock</th><th>Costo prom.</th><th>Últ. costo</th><th>Venta</th><th>Margen</th><th>Markup</th><th></th></tr></thead><tbody>${db.products.map(p=>`<tr data-rowtext="${esc(`${p.code} ${p.barcode} ${p.name} ${p.brand} ${p.category}`)}"><td><strong>${esc(p.code)}</strong><br><span class="small muted">${esc(p.barcode||'')}</span></td><td><strong>${esc(p.name)}</strong><br><span class="small muted">${esc(p.brand||'')} · ${esc(p.category||'')}</span></td><td>${p.stock} ${esc(p.unit||'u.')}${num(p.stock)<=num(p.minStock)?' <span class="badge danger">bajo</span>':''}</td><td>${money(p.avgCost)}</td><td>${money(p.lastCost)}</td><td>${money(p.price)}</td><td class="${marginPct(p)<db.settings.targetMargin?'negative':'positive'}">${marginPct(p).toFixed(1)}%</td><td>${markupPct(p).toFixed(1)}%</td><td><button class="secondary" data-action="edit-product" data-id="${p.id}">Editar</button></td></tr>`).join('')}</tbody></table></div></section>`},
- purchases(){return `<div class="hero-row"><div><h2>Compras y proveedores</h2><p class="muted small">La compra actualiza stock, último costo y costo promedio.</p></div><div class="hero-actions"><button class="secondary" data-action="new-supplier">+ Proveedor</button><button data-action="new-purchase">+ Compra</button></div></div><div class="grid-2"><section class="panel"><div class="panel-head"><h3>Proveedores</h3></div>${db.suppliers.map(s=>`<div class="kpi-line"><div><strong>${esc(s.name)}</strong><div class="small muted">${esc(s.phone||'')} · ${esc(s.email||'')}</div></div><button class="secondary" data-action="edit-supplier" data-id="${s.id}">Editar</button></div>`).join('')||'<div class="empty">Sin proveedores</div>'}</section><section class="panel"><div class="panel-head"><h3>Últimas compras</h3></div>${db.purchases.length?db.purchases.slice().reverse().slice(0,8).map(p=>`<div class="kpi-line"><div><strong>${dateLabel(p.date)} · ${esc(supplierName(p.supplierId))}</strong><div class="small muted">${p.lines?.length||0} renglón(es) · ${esc(p.reference||'')}</div></div><span class="money">${money(p.total)}</span></div>`).join(''):'<div class="empty">Todavía no hay compras.</div>'}</section></div>`},
+ products(){return `<div class="hero-row"><div><h2>Artículos, costos y márgenes</h2><p class="muted small">Stock físico, comprometido en trabajos y disponible para nuevas ventas.</p></div><div class="hero-actions"><button class="secondary" data-action="scan-find-product">📷 Escanear</button><button data-action="new-product">+ Artículo</button></div></div><div class="toolbar"><div class="search"><input data-search placeholder="Buscar código, barra, descripción, marca…"></div></div><section class="panel"><div class="table-wrap"><table><thead><tr><th>Código</th><th>Artículo</th><th>Físico</th><th>Comprometido</th><th>Disponible</th><th>Costo prom.</th><th>Venta</th><th>Margen</th><th></th></tr></thead><tbody>${db.products.map(p=>{const committed=productCommitted(p.id),available=productAvailable(p.id);return `<tr data-rowtext="${esc(`${p.code} ${p.barcode} ${p.name} ${p.brand} ${p.category}`)}"><td><strong>${esc(p.code)}</strong><br><span class="small muted">${esc(p.barcode||'')}</span></td><td><strong>${esc(p.name)}</strong><br><span class="small muted">${esc(p.brand||'')} · ${esc(p.category||'')}</span></td><td>${num(p.stock).toLocaleString('es-AR')} ${esc(p.unit||'u.')}</td><td>${committed?'<span class="badge warn">'+committed.toLocaleString('es-AR')+'</span>':'0'}</td><td><strong class="${available<=num(p.minStock)?'negative':'positive'}">${available.toLocaleString('es-AR')}</strong>${available<=num(p.minStock)?' <span class="badge danger">bajo</span>':''}</td><td>${money(p.avgCost)}</td><td>${money(p.price)}</td><td class="${marginPct(p)<db.settings.targetMargin?'negative':'positive'}">${marginPct(p).toFixed(1)}%</td><td><button class="secondary" data-action="edit-product" data-id="${p.id}">Editar</button></td></tr>`}).join('')}</tbody></table></div></section>`},
+purchases(){return `<div class="hero-row"><div><h2>Compras y proveedores</h2><p class="muted small">La compra actualiza stock, último costo y costo promedio.</p></div><div class="hero-actions"><button class="secondary" data-action="new-supplier">+ Proveedor</button><button data-action="new-purchase">+ Compra</button></div></div><div class="grid-2"><section class="panel"><div class="panel-head"><h3>Proveedores</h3></div>${db.suppliers.map(s=>`<div class="kpi-line"><div><strong>${esc(s.name)}</strong><div class="small muted">${esc(s.phone||'')} · ${esc(s.email||'')}</div></div><button class="secondary" data-action="edit-supplier" data-id="${s.id}">Editar</button></div>`).join('')||'<div class="empty">Sin proveedores</div>'}</section><section class="panel"><div class="panel-head"><h3>Últimas compras</h3></div>${db.purchases.length?db.purchases.slice().reverse().slice(0,8).map(p=>`<div class="kpi-line"><div><strong>${dateLabel(p.date)} · ${esc(supplierName(p.supplierId))}</strong><div class="small muted">${p.lines?.length||0} renglón(es) · ${esc(p.reference||'')}</div></div><span class="money">${money(p.total)}</span></div>`).join(''):'<div class="empty">Todavía no hay compras.</div>'}</section></div>`},
  services(){return `<div class="hero-row"><div><h2>Servicios y mantenimientos</h2><p class="muted small">Precios, costos estimados y periodicidad por km/tiempo.</p></div><button data-action="new-service">+ Servicio</button></div><div class="cards">${db.services.map(s=>`<article class="card"><h3>${esc(s.name)}</h3><p>Precio: <strong>${money(s.price)}</strong> · costo est.: ${money(s.estimatedCost)}</p><p>Cada ${s.intervalKm?`${Number(s.intervalKm).toLocaleString('es-AR')} km`: '—'} / ${s.intervalMonths?`${s.intervalMonths} meses`:'—'}</p><div class="card-footer"><span class="badge">Margen estimado ${s.price?(((s.price-s.estimatedCost)/s.price)*100).toFixed(0):0}%</span><button class="secondary" data-action="edit-service" data-id="${s.id}">Editar</button></div></article>`).join('')}</div>`},
  orders(){const rows=db.workOrders.slice().sort((a,b)=>b.date.localeCompare(a.date));return `<div class="hero-row"><div><h2>Órdenes de trabajo</h2><p class="muted small">Desde el ingreso de la moto hasta la entrega.</p></div><button data-action="new-order">+ Orden de trabajo</button></div><section class="panel"><div class="table-wrap"><table><thead><tr><th>OT</th><th>Fecha</th><th>Cliente / Moto</th><th>Km</th><th>Motivo</th><th>Estado</th><th></th></tr></thead><tbody>${rows.map(o=>`<tr><td><strong>${esc(o.number)}</strong></td><td>${dateLabel(o.date)}</td><td>${esc(clientName(o.clientId))}<br><span class="small muted">${esc(bikeName(o.bikeId))}</span></td><td>${Number(o.km||0).toLocaleString('es-AR')}</td><td>${esc(o.reportedIssue)}</td><td>${statusBadge(o.status)}</td><td><button class="secondary" data-action="edit-order" data-id="${o.id}">Abrir</button></td></tr>`).join('')}</tbody></table></div></section>`},
  quotes(){return `<div class="hero-row"><div><h2>Presupuestos</h2><p class="muted small">Generá PDF o compartí directamente por WhatsApp, correo, Drive u otra app compatible.</p></div><button data-action="new-quote">+ Presupuesto</button></div>${db.quotes.length?`<div class="cards">${db.quotes.map(q=>`<article class="card"><h3>${esc(q.number)}</h3><p>${esc(clientName(q.clientId))} · ${esc(bikeName(q.bikeId))}</p><p>${statusBadge(q.status)}</p><div class="card-footer"><span class="money">${money(q.total)}</span><div class="table-actions"><button class="secondary" data-action="view-quote" data-id="${q.id}">Abrir</button><button class="secondary" data-action="quote-pdf" data-id="${q.id}">PDF</button><button data-action="quote-share" data-id="${q.id}">Compartir</button></div></div></article>`).join('')}</div>`:'<section class="panel"><div class="empty">Todavía no hay presupuestos.</div></section>'}`},
@@ -614,16 +619,18 @@ function receiptStatus(r){
  if(paid+0.01>=total)return 'paid';
  return 'partial';
 }
-function cloneDocItems(items){return (items||[]).map(i=>({...i,id:uid()}))}
+function cloneDocItems(items,extra={}){return (items||[]).map(i=>({...i,...extra,id:uid()}))}
 function generateReceiptFromOrder(orderId){
  const o=byId('workOrders',orderId);if(!o)return;
+ if(!orderConsumesStockStatus(o.status)){alert('Primero marcá la orden como Terminado.');return}
+ if(!consumeOrderStock(o))return;
  const existing=(db.receipts||[]).find(r=>r.workOrderId===o.id);
  if(existing){navigate('receipts');setTimeout(()=>action('view-receipt',existing.id),0);return}
  const r={
   id:uid(),number:nextNo('CNF',db.receipts||[]),date:today(),workOrderId:o.id,
   clientId:o.clientId,bikeId:o.bikeId,
   workDescription:o.diagnosis&&o.diagnosis!=='Pendiente de revisión'?o.diagnosis:o.reportedIssue||'',
-  items:cloneDocItems(o.items),notes:'',issuedAt:null,payments:[],stockApplied:false
+  items:cloneDocItems(o.items,{stockSource:'order'}),notes:'',issuedAt:null,payments:[],stockApplied:false
  };
  r.total=documentTotal(r);db.receipts.push(r);save('Comprobante preparado. Revisalo antes de emitir.');
  navigate('receipts');setTimeout(()=>action('view-receipt',r.id),0);
@@ -632,7 +639,7 @@ function applyReceiptStock(r){
  if(r.stockApplied)return true;
  const shortages=[];
  for(const i of r.items||[]){
-  if(i.kind!=='product'||!i.refId)continue;
+  if(i.kind!=='product'||!i.refId||i.stockSource==='order')continue;
   const p=byId('products',i.refId),q=num(i.qty);
   if(p&&num(p.stock)<q)shortages.push((p.name||i.description)+' (stock '+num(p.stock)+', necesita '+q+')');
  }
@@ -720,6 +727,42 @@ async function shareReceipt(r){
  }catch(e){if(e?.name!=='AbortError'){console.error(e);alert('No se pudo compartir el comprobante.')}}
 }
 
+
+function orderConsumesStockStatus(status){return status==='ready'||status==='delivered'}
+function productCommitted(productId){
+ let total=0;
+ for(const o of db.workOrders||[]){
+  if(o.stockApplied||o.status==='cancelled'||orderConsumesStockStatus(o.status))continue;
+  for(const i of o.items||[])if(i.kind==='product'&&i.refId===productId)total+=num(i.qty);
+ }
+ return total;
+}
+function productAvailable(productId){
+ const p=byId('products',productId);
+ return p?num(p.stock)-productCommitted(productId):0;
+}
+function consumeOrderStock(o){
+ if(!o||o.stockApplied||!orderConsumesStockStatus(o.status))return true;
+ const shortages=[];
+ for(const i of o.items||[]){
+  if(i.kind!=='product'||!i.refId)continue;
+  const p=byId('products',i.refId),q=num(i.qty);
+  if(p&&num(p.stock)<q)shortages.push((p.name||i.description)+' (físico '+num(p.stock)+', necesita '+q+')');
+ }
+ if(shortages.length){
+  alert('No se puede marcar la orden como terminada porque falta stock físico:\n\n'+shortages.join('\n'));
+  return false;
+ }
+ for(const i of o.items||[]){
+  if(i.kind!=='product'||!i.refId)continue;
+  const p=byId('products',i.refId),q=num(i.qty);
+  if(!p||!q)continue;
+  p.stock=num(p.stock)-q;
+  db.stockMovements.push({id:uid(),date:today(),type:'work_order_use',productId:p.id,qty:-q,reference:o.number,sourceOrderId:o.id,description:i.description});
+ }
+ o.stockApplied=true;
+ return true;
+}
 function purchasePaid(p){return (p.payments||[]).reduce((s,x)=>s+num(x.amount),0)}
 function purchaseBalance(p){return Math.max(0,num(p.total)-purchasePaid(p))}
 function purchaseStatus(p){const paid=purchasePaid(p),total=num(p.total);return paid<=0?'pending':paid+0.01>=total?'paid':'partial'}
