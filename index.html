@@ -1219,6 +1219,105 @@ function reportSnapshot(range=managementRange()){
  const netMarginPct=revenue?result/revenue*100:0;
  return {range,periodReceipts,tx,revenueDocs,revenueManual,revenue,otherIncome,itemDirectCost,manualDirectCost,directCost,grossProfit,grossMarginPct,operatingExpenses,result,netMarginPct,cashIn,cashOut,cashNet:cashIn-cashOut,ownerDraw,investments,inventoryPurchases,receivable,payable,stockValue,committedValue,lapsed,topClients,topBikes,topServices,openOrders};
 }
+function managementSummaryRows(r){
+ return [
+  ['Período',managementPeriodLabel()],
+  ['Ventas / ingresos de gestión',r.revenue],
+  ['Costo directo de lo vendido',r.directCost],
+  ['Margen bruto',r.grossProfit],
+  ['Margen bruto %',r.grossMarginPct/100],
+  ['Otros ingresos',r.otherIncome],
+  ['Gastos operativos',r.operatingExpenses],
+  ['Resultado de gestión',r.result],
+  ['Margen neto %',r.netMarginPct/100],
+  ['Entradas de caja',r.cashIn],
+  ['Salidas de caja',r.cashOut],
+  ['Flujo neto de caja',r.cashNet],
+  ['Retiros del titular',r.ownerDraw],
+  ['Inversiones pagadas',r.investments],
+  ['Compras de mercadería',r.inventoryPurchases],
+  ['Cuentas a cobrar al cierre',r.receivable],
+  ['Cuentas a pagar al cierre',r.payable],
+  ['Stock valorizado actual',r.stockValue],
+  ['Stock comprometido actual',r.committedValue]
+ ];
+}
+function exportManagementExcel(){
+ if(!window.XLSX){alert('No se pudo cargar el módulo de Excel.');return}
+ const r=reportSnapshot(),wb=XLSX.utils.book_new();
+ XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet([['ESTADO DE GESTIÓN'],...managementSummaryRows(r)]),'Resumen');
+ XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet([
+  ['Concepto','Importe'],
+  ['Ventas / ingresos',r.revenue],
+  ['Costo directo',-r.directCost],
+  ['Margen bruto',r.grossProfit],
+  ['Otros ingresos',r.otherIncome],
+  ['Gastos operativos',-r.operatingExpenses],
+  ['Resultado de gestión',r.result]
+ ]),'Resultado');
+ XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(r.tx.map(t=>({
+  Fecha:t.date,Tipo:t.type==='income'?'Ingreso':'Egreso',Categoria:t.category||'',Impacto:managementNatureLabel(transactionNature(t)),Descripcion:t.description||'',Medio:t.method||'',Importe:num(t.amount)
+ }))),'Caja');
+ XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(r.periodReceipts.map(x=>({
+  Fecha:x.date,Comprobante:x.number,Cliente:clientName(x.clientId),Total:documentTotal(x),Costo_directo:receiptDirectCost(x),Margen:documentTotal(x)-receiptDirectCost(x)
+ }))),'Ventas');
+ const cxc=(db.receipts||[]).filter(x=>x.issuedAt&&receiptBalanceAsOf(x,r.range.end)>0).map(x=>({Fecha:x.date,Comprobante:x.number,Cliente:clientName(x.clientId),Saldo:receiptBalanceAsOf(x,r.range.end)}));
+ XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(cxc),'A cobrar');
+ const cxp=(db.purchases||[]).filter(x=>purchaseBalanceAsOf(x,r.range.end)>0).map(x=>({Fecha:x.date,Proveedor:supplierName(x.supplierId),Referencia:x.reference||'',Saldo:purchaseBalanceAsOf(x,r.range.end)}));
+ XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(cxp),'A pagar');
+ const stock=db.products.map(p=>({Codigo:p.code,Articulo:p.name,Stock_fisico:num(p.stock),Comprometido:productCommitted(p.id),Disponible:productAvailable(p.id),Costo_promedio:num(p.avgCost||p.lastCost),Valor_stock:num(p.stock)*num(p.avgCost||p.lastCost)}));
+ XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(stock),'Stock actual');
+ const stamp=r.range.start+'_'+r.range.end;
+ XLSX.writeFile(wb,'informe-gestion-'+stamp+'.xlsx');toast('Informe Excel generado.');
+}
+function managementReportPdfBlob(){
+ const jspdf=window.jspdf;if(!jspdf?.jsPDF)throw new Error('No se pudo cargar el generador de PDF');
+ const {jsPDF}=jspdf,doc=new jsPDF({unit:'mm',format:'a4'}),s=db.settings,r=reportSnapshot();
+ let y=18;
+ doc.setFont('helvetica','bold');doc.setFontSize(17);doc.text(s.businessName||'Taller de Motos',15,y);y+=8;
+ doc.setFontSize(14);doc.text('INFORME DE GESTIÓN',15,y);y+=6;
+ doc.setFont('helvetica','normal');doc.setFontSize(9);doc.text(managementPeriodLabel(),15,y);y+=8;
+ const line=(label,value,bold=false)=>{doc.setFont('helvetica',bold?'bold':'normal');doc.text(label,18,y);doc.text(money(value),195,y,{align:'right'});y+=6};
+ doc.setFont('helvetica','bold');doc.setFontSize(11);doc.text('Estado de resultados de gestión',15,y);y+=7;doc.setFontSize(9);
+ line('Ventas / ingresos',r.revenue);
+ line('Costo directo',-r.directCost);
+ line('Margen bruto',r.grossProfit,true);
+ line('Otros ingresos',r.otherIncome);
+ line('Gastos operativos',-r.operatingExpenses);
+ line('RESULTADO DE GESTIÓN',r.result,true);
+ y+=5;doc.setFont('helvetica','bold');doc.setFontSize(11);doc.text('Flujo de caja',15,y);y+=7;doc.setFontSize(9);
+ line('Entradas',r.cashIn);line('Salidas',-r.cashOut);line('FLUJO NETO',r.cashNet,true);
+ y+=5;doc.setFont('helvetica','bold');doc.setFontSize(11);doc.text('Estado del negocio al cierre',15,y);y+=7;doc.setFontSize(9);
+ line('Cuentas a cobrar',r.receivable);line('Cuentas a pagar',r.payable);line('Stock valorizado actual',r.stockValue);line('Stock comprometido actual',r.committedValue);
+ y+=5;doc.setFont('helvetica','normal');doc.setFontSize(8);
+ doc.text('Nota: informe de gestión interno. Caja y resultado se calculan con criterios distintos para evitar confundir pagos/cobros con rentabilidad.',15,y);
+ return doc.output('blob');
+}
+function downloadManagementPdf(){
+ try{const r=reportSnapshot(),blob=managementReportPdfBlob(),u=URL.createObjectURL(blob),a=document.createElement('a');a.href=u;a.download='informe-gestion-'+r.range.start+'_'+r.range.end+'.pdf';a.click();URL.revokeObjectURL(u);toast('Informe PDF generado.')}catch(e){console.error(e);alert('No se pudo generar el informe PDF.')}
+}
+function exportCashExcel(){
+ if(!window.XLSX){alert('No se pudo cargar el módulo de Excel.');return}
+ const r=reportSnapshot(),rows=r.tx.map(t=>({Fecha:t.date,Tipo:t.type==='income'?'Ingreso':'Egreso',Categoria:t.category||'',Impacto:managementNatureLabel(transactionNature(t)),Descripcion:t.description||'',Medio:t.method||'',Referencia:t.reference||'',Importe:num(t.amount)}));
+ const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(rows),'Caja');
+ XLSX.writeFile(wb,'caja-'+r.range.start+'_'+r.range.end+'.xlsx');toast('Caja exportada a Excel.');
+}
+function cashReportPdfBlob(){
+ const jspdf=window.jspdf;if(!jspdf?.jsPDF)throw new Error('No se pudo cargar el generador de PDF');
+ const {jsPDF}=jspdf,doc=new jsPDF({unit:'mm',format:'a4'}),r=reportSnapshot(),s=db.settings;
+ doc.setFont('helvetica','bold');doc.setFontSize(16);doc.text(s.businessName||'Taller de Motos',15,18);doc.setFontSize(13);doc.text('FLUJO DE CAJA',15,27);
+ doc.setFont('helvetica','normal');doc.setFontSize(9);doc.text(managementPeriodLabel(),15,34);
+ doc.setFont('helvetica','bold');doc.text('Entradas: '+money(r.cashIn),15,43);doc.text('Salidas: '+money(r.cashOut),75,43);doc.text('Neto: '+money(r.cashNet),135,43);
+ let y=54;doc.setFontSize(8);doc.text('Fecha',15,y);doc.text('Detalle',35,y);doc.text('Medio',110,y);doc.text('Importe',195,y,{align:'right'});y+=4;doc.line(15,y,195,y);y+=5;doc.setFont('helvetica','normal');
+ for(const t of r.tx.slice().sort((a,b)=>a.date.localeCompare(b.date))){
+  if(y>275){doc.addPage();y=20}
+  const d=doc.splitTextToSize((t.category||'')+' · '+(t.description||''),70);doc.text(dateLabel(t.date),15,y);doc.text(d,35,y);doc.text(String(t.method||'—'),110,y);doc.text((t.type==='income'?'+ ':'- ')+money(t.amount),195,y,{align:'right'});y+=Math.max(1,d.length)*4+2;
+ }
+ return doc.output('blob');
+}
+function downloadCashPdf(){
+ try{const r=reportSnapshot(),blob=cashReportPdfBlob(),u=URL.createObjectURL(blob),a=document.createElement('a');a.href=u;a.download='caja-'+r.range.start+'_'+r.range.end+'.pdf';a.click();URL.revokeObjectURL(u);toast('Caja exportada a PDF.')}catch(e){console.error(e);alert('No se pudo generar el PDF de caja.')}
+}
 function rankingHtml(title,rows){
  return '<section class="panel"><div class="panel-head"><h3>'+esc(title)+'</h3></div>'+
  (rows.length?rows.map((r,i)=>'<div class="kpi-line"><div><strong>'+(i+1)+'. '+esc(r.label)+'</strong></div><span class="badge">'+r.count+' visita(s)</span></div>').join(''):'<div class="empty">Todavía no hay información suficiente.</div>')+
