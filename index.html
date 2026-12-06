@@ -74,7 +74,7 @@
   <div id="toast" class="toast"></div>
   <script>
 'use strict';
-const APP_VERSION='0.7.3';
+const APP_VERSION='0.7.4';
 const DATA_SCHEMA_VERSION=6;
 const STORE_KEY='taller_motos_web_v01';
 const MIGRATION_BACKUP_KEY='taller_motos_web_pre_migration_backup';
@@ -1086,6 +1086,15 @@ function action(a,id){
  if(a==='receipt-pdf'){const r=byId('receipts',id);if(r)downloadReceiptPdf(r);return}
  if(a==='receipt-share'){const r=byId('receipts',id);if(r)shareReceipt(r);return}
  if(a==='new-transaction'){openDialog('Nuevo movimiento','Caja',`<div class="form-grid">${field('Fecha','date',today(),'date')}${selectField('Tipo','type',[['income','Ingreso'],['expense','Gasto']])}${field('Categoría','category','','text','required')}${field('Descripción','description','','text','required')}${field('Importe','amount','','number','min="0.01" step="0.01"')}${selectField('Medio','method',paymentMethodOptions())}${field('Referencia','reference')}</div>`,f=>{db.transactions.push({id:uid(),date:f.get('date'),type:f.get('type'),category:f.get('category'),description:f.get('description'),amount:num(f.get('amount')),method:f.get('method'),reference:f.get('reference')});save('Movimiento registrado.')});return}
+ if(a==='owner-draw'){
+  openDialog('Retiro / sueldo del titular','Caja',
+   '<div class="form-grid">'+
+   field('Fecha','date',today(),'date')+
+   field('Importe','amount','','number','min="0.01" step="0.01"')+
+   selectField('Medio','method',paymentMethodOptions())+
+   field('Referencia / observación','reference')+'</div>',
+   fd=>{const amount=num(fd.get('amount'));if(amount<=0){alert('Ingresá un importe válido.');return false}db.transactions.push({id:uid(),date:fd.get('date'),type:'expense',category:'Retiro del titular',description:'Retiro / sueldo del titular',amount,method:fd.get('method'),reference:fd.get('reference')});save('Retiro registrado.');return true}
+  );return}
  if(a==='whatsapp-reminder'){const r=byId('serviceRecords',id),c=byId('clients',r.clientId),b=byId('bikes',r.bikeId);const text=`Hola ${c?.name?.split(' ')[0]||''}. Te escribimos de ${db.settings.businessName} para recordarte el servicio ${r.description} de tu ${b?`${b.brand} ${b.model}`:'moto'}. Próximo: ${r.nextDate?dateLabel(r.nextDate):''}${r.nextKm?` / ${Number(r.nextKm).toLocaleString('es-AR')} km`:''}. Cuando quieras coordinamos un turno.`;window.open(`https://wa.me/${String(c?.phone||'').replace(/\D/g,'')}?text=${encodeURIComponent(text)}`,'_blank');return}
  if(a==='download-import-template'){downloadImportTemplate();return}
  if(a==='import-workbook'){importWorkbook();return}
