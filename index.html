@@ -80,7 +80,7 @@
   <div id="toast" class="toast"></div>
   <script>
 'use strict';
-const APP_VERSION='0.12.1';
+const APP_VERSION='0.12.2';
 const DATA_SCHEMA_VERSION=10;
 const STORE_KEY='taller_motos_web_v01';
 const MIGRATION_BACKUP_KEY='taller_motos_web_pre_migration_backup';
@@ -479,7 +479,7 @@ const views={
  <section class="panel"><div class="panel-head"><h3>Stock crítico</h3><button class="ghost" data-nav="products">Inventario</button></div>${low.length?low.slice(0,5).map(p=>`<div class="kpi-line"><div><strong>${esc(p.name)}</strong><div class="small muted">${esc(p.code)} · disponible ${productAvailable(p.id)}</div></div><span class="badge danger">${num(p.stock)} físico</span></div>`).join(''):'<div class="empty">Stock dentro de mínimos.</div>'}</section></div>`},
 clients(){return `<div class="hero-row"><div><h2>Clientes y motos</h2><p class="muted small">Ficha única de cada cliente y el historial de sus motos.</p></div><div class="hero-actions"><button data-action="new-client">+ Cliente</button><button class="secondary" data-action="new-bike">+ Moto</button></div></div><div class="toolbar"><div class="search"><input data-search placeholder="Buscar cliente, teléfono, patente, marca…"></div></div><div class="cards">${db.clients.map(c=>{const bikes=db.bikes.filter(b=>b.clientId===c.id);return `<article class="card" data-rowtext="${esc(`${c.name} ${c.phone} ${bikes.map(b=>`${b.brand} ${b.model} ${b.plate}`).join(' ')}`)}"><h3>${esc(c.name)}</h3><p>${esc(c.phone||'Sin teléfono')} · ${esc(c.email||'Sin correo')}</p><p>${bikes.length?bikes.map(b=>`${esc(b.brand)} ${esc(b.model)} · ${esc(b.plate||'s/p')} · ${num(b.currentKm).toLocaleString('es-AR')} km`).join('<br>'):'Sin motos cargadas'}</p><div class="card-footer"><span class="badge">${bikes.length} moto(s)</span><div class="table-actions"><button class="secondary" data-action="client-account" data-id="${c.id}">Cuenta corriente</button><button class="secondary" data-action="edit-client" data-id="${c.id}">Editar</button><button data-action="new-bike-client" data-id="${c.id}">+ Moto</button></div></div></article>`}).join('')||'<div class="empty">No hay clientes.</div>'}</div>`},
  products(){return `<div class="hero-row"><div><h2>Artículos, costos y márgenes</h2><p class="muted small">Stock físico, comprometido en trabajos y disponible para nuevas ventas.</p></div><div class="hero-actions"><button class="secondary" data-action="scan-find-product">📷 Escanear</button><button data-action="new-product">+ Artículo</button></div></div><div class="toolbar"><div class="search"><input data-search placeholder="Buscar código, barra, descripción, marca…"></div></div><section class="panel"><div class="table-wrap"><table><thead><tr><th>Código</th><th>Artículo</th><th>Físico</th><th>Comprometido</th><th>Disponible</th><th>Costo prom.</th><th>Venta</th><th>Margen</th><th></th></tr></thead><tbody>${db.products.map(p=>{const committed=productCommitted(p.id),available=productAvailable(p.id);return `<tr data-rowtext="${esc(`${p.code} ${p.barcode} ${p.name} ${p.brand} ${p.category}`)}"><td><strong>${esc(p.code)}</strong><br><span class="small muted">${esc(p.barcode||'')}</span></td><td><strong>${esc(p.name)}</strong><br><span class="small muted">${esc(p.brand||'')} · ${esc(p.category||'')}</span></td><td>${num(p.stock).toLocaleString('es-AR')} ${esc(p.unit||'u.')}</td><td>${committed?'<span class="badge warn">'+committed.toLocaleString('es-AR')+'</span>':'0'}</td><td><strong class="${available<=num(p.minStock)?'negative':'positive'}">${available.toLocaleString('es-AR')}</strong>${available<=num(p.minStock)?' <span class="badge danger">bajo</span>':''}</td><td>${money(p.avgCost)}</td><td>${money(p.price)}</td><td class="${marginPct(p)<db.settings.targetMargin?'negative':'positive'}">${marginPct(p).toFixed(1)}%</td><td><button class="secondary" data-action="edit-product" data-id="${p.id}">Editar</button></td></tr>`}).join('')}</tbody></table></div></section>`},
-purchases(){return `<div class="hero-row"><div><h2>Compras y proveedores</h2><p class="muted small">La compra actualiza stock y queda pendiente hasta que registres uno o más pagos.</p></div><div class="hero-actions"><button class="secondary" data-action="new-supplier">+ Proveedor</button><button data-action="new-purchase">+ Compra</button></div></div><div class="grid-2"><section class="panel"><div class="panel-head"><h3>Proveedores</h3></div>${db.suppliers.map(s=>`<div class="kpi-line"><div><strong>${esc(s.name)}</strong><div class="small muted">${esc(s.phone||'')} · ${esc(s.email||'')}</div></div><button class="secondary" data-action="edit-supplier" data-id="${s.id}">Editar</button></div>`).join('')||'<div class="empty">Sin proveedores</div>'}</section><section class="panel"><div class="panel-head"><h3>Compras</h3></div>${db.purchases.length?db.purchases.slice().reverse().map(p=>`<div class="kpi-line"><div><strong>${dateLabel(p.date)} · ${esc(supplierName(p.supplierId))}</strong><div class="small muted">${esc(p.reference||'Sin referencia')} · Total ${money(p.total)} · Pagado ${money(purchasePaid(p))}</div></div><div class="table-actions">${statusBadge(purchaseStatus(p))}<button class="secondary" data-action="edit-purchase" data-id="${p.id}">Editar</button><button class="secondary" data-action="pay-purchase" data-id="${p.id}" ${purchaseBalance(p)<=0?'disabled':''}>Pagar</button></div></div>`).join(''):'<div class="empty">Todavía no hay compras.</div>'}</section></div>`},
+purchases(){return `<div class="hero-row"><div><h2>Compras y proveedores</h2><p class="muted small">La compra actualiza stock y queda pendiente hasta que registres uno o más pagos.</p></div><div class="hero-actions"><button class="secondary" data-action="new-supplier">+ Proveedor</button><button data-action="new-purchase">+ Compra</button></div></div><div class="grid-2"><section class="panel"><div class="panel-head"><h3>Proveedores</h3></div>${db.suppliers.map(s=>`<div class="kpi-line"><div><strong>${esc(s.name)}</strong><div class="small muted">${esc(s.phone||'')} · ${esc(s.email||'')}</div></div><div class="table-actions"><button class="secondary" data-action="supplier-account" data-id="${s.id}">Cuenta corriente</button><button class="secondary" data-action="edit-supplier" data-id="${s.id}">Editar</button></div></div>`).join('')||'<div class="empty">Sin proveedores</div>'}</section><section class="panel"><div class="panel-head"><h3>Compras</h3></div>${db.purchases.length?db.purchases.slice().reverse().map(p=>`<div class="kpi-line"><div><strong>${dateLabel(p.date)} · ${esc(supplierName(p.supplierId))}</strong><div class="small muted">${esc(p.reference||'Sin referencia')} · Total ${money(p.total)} · Pagado ${money(purchasePaid(p))}</div></div><div class="table-actions">${statusBadge(purchaseStatus(p))}<button class="secondary" data-action="edit-purchase" data-id="${p.id}">Editar</button><button class="secondary" data-action="pay-purchase" data-id="${p.id}" ${purchaseBalance(p)<=0?'disabled':''}>Pagar</button></div></div>`).join(''):'<div class="empty">Todavía no hay compras.</div>'}</section></div>`},
 services(){return `<div class="hero-row"><div><h2>Servicios y mantenimientos</h2><p class="muted small">Precios, costos estimados y periodicidad por km/tiempo.</p></div><button data-action="new-service">+ Servicio</button></div><div class="cards">${db.services.map(s=>`<article class="card"><h3>${esc(s.name)}</h3><p>Precio: <strong>${money(s.price)}</strong> · costo est.: ${money(s.estimatedCost)}</p><p>Cada ${s.intervalKm?`${Number(s.intervalKm).toLocaleString('es-AR')} km`: '—'} / ${s.intervalMonths?`${s.intervalMonths} meses`:'—'}</p><div class="card-footer"><span class="badge">Margen estimado ${s.price?(((s.price-s.estimatedCost)/s.price)*100).toFixed(0):0}%</span><button class="secondary" data-action="edit-service" data-id="${s.id}">Editar</button></div></article>`).join('')}</div>`},
  orders(){
  const all=db.workOrders.slice().sort((a,b)=>b.date.localeCompare(a.date));
@@ -545,7 +545,7 @@ reminders(){
  settings(){const s=db.settings;return `<div class="hero-row"><div><h2>Configuración</h2><p class="muted small">Configurá la identidad del taller, los textos que recibe el cliente y el traspaso manual de datos entre equipos.</p></div></div><section class="panel"><div class="panel-head"><h3>Datos del negocio</h3><button data-action="edit-business">Editar</button></div><div class="business-summary">${s.logoDataUrl?`<img class="business-logo-preview" src="${esc(s.logoDataUrl)}" alt="Logo">`:`<div class="brand-mark">TM</div>`}<div><strong>${esc(s.businessName||'Taller de Motos')}</strong><div class="small muted">${esc([s.address,s.phone,s.email].filter(Boolean).join(' · ')||'Sin datos de contacto cargados')}</div></div></div></section><section class="panel"><div class="panel-head"><h3>Personalización</h3><button data-action="edit-personalization">Editar</button></div><p class="small muted">Mensajes que recibe el cliente y textos de los documentos.</p><div class="kpi-line"><span>Mensaje de presupuesto</span><strong>${esc((s.quoteMessageTemplate||'Sin mensaje configurado').slice(0,80))}${(s.quoteMessageTemplate||'').length>80?'…':''}</strong></div></section><div class="grid-2"><section class="panel"><div class="panel-head"><h3>Aplicación</h3></div><div class="kpi-line"><span>Versión instalada</span><strong>${APP_VERSION}</strong></div><div class="kpi-line"><span>Actualizaciones</span><strong>Automáticas con aviso</strong></div><div class="kpi-line"><span>Esquema de datos</span><strong>${DATA_SCHEMA_VERSION}</strong></div><div class="kpi-line"><span>Destino</span><strong>taller.mymcontable.com.ar</strong></div><div class="kpi-line"><span>Modo</span><span class="badge warn">Datos locales</span></div></section><section class="panel"><div class="panel-head"><h3>Pasar datos a otro equipo</h3></div><p class="small muted">Exportar datos abre el menú Compartir del teléfono para elegir WhatsApp, correo, Drive u otra app compatible. Si el equipo no permite compartir el archivo directamente, lo descarga. En el otro equipo elegí Importar datos. Antes de importar, se guarda automáticamente la copia local anterior.</p><div class="hero-actions"><button data-action="export-data">Exportar datos</button><button class="secondary" data-action="import-data">Importar datos</button></div></section></div><section class="panel"><div class="panel-head"><h3>Categorías de ingresos y egresos</h3><button data-action="add-transaction-category">+ Agregar</button></div><p class="small muted">Se usan en Caja e Informes. Podés agregar, editar o desactivar categorías sin perder el historial.</p><div class="grid-2"><div><h4>Ingresos</h4>${(s.transactionCategories||[]).filter(x=>x.type==='income').map(cat=>`<div class="kpi-line"><div><strong>${esc(cat.name)}</strong><div class="small muted">${esc(managementNatureLabel(cat.nature))}</div></div><div class="table-actions"><span class="badge ${cat.active!==false?'ok':''}">${cat.active!==false?'Activa':'Inactiva'}</span><button class="secondary" data-action="edit-transaction-category" data-id="${cat.id}">Editar</button><button class="ghost" data-action="toggle-transaction-category" data-id="${cat.id}">${cat.active!==false?'Desactivar':'Activar'}</button></div></div>`).join('')}</div><div><h4>Egresos</h4>${(s.transactionCategories||[]).filter(x=>x.type==='expense').map(cat=>`<div class="kpi-line"><div><strong>${esc(cat.name)}</strong><div class="small muted">${esc(managementNatureLabel(cat.nature))}</div></div><div class="table-actions"><span class="badge ${cat.active!==false?'ok':''}">${cat.active!==false?'Activa':'Inactiva'}</span><button class="secondary" data-action="edit-transaction-category" data-id="${cat.id}">Editar</button><button class="ghost" data-action="toggle-transaction-category" data-id="${cat.id}">${cat.active!==false?'Desactivar':'Activar'}</button></div></div>`).join('')}</div></div><div class="hero-actions" style="margin-top:12px"><button class="secondary" data-action="export-categories">Exportar categorías</button><button class="secondary" data-action="import-categories">Importar categorías</button></div></section><section class="panel"><div class="panel-head"><h3>Formas de cobro y pago</h3><button data-action="add-payment-method">+ Agregar</button></div><p class="small muted">Podés distinguir cada banco, billetera, tarjeta, cheque o e-cheq. Los medios desactivados dejan de aparecer en nuevos movimientos pero conservan el historial.</p>${(s.paymentMethods||[]).map(pm=>`<div class="kpi-line"><div><strong>${esc(pm.name)}</strong><div class="small muted">${esc(paymentTypeLabel(pm.type))}</div></div><div class="table-actions"><span class="badge ${pm.active!==false?'ok':''}">${pm.active!==false?'Activo':'Inactivo'}</span><button class="secondary" data-action="edit-payment-method" data-id="${pm.id}">Editar</button><button class="ghost" data-action="toggle-payment-method" data-id="${pm.id}">${pm.active!==false?'Desactivar':'Activar'}</button></div></div>`).join('')||'<div class="empty">Sin medios configurados.</div>'}</section><section class="panel"><div class="panel-head"><h3>Importación desde Excel</h3></div><p class="small muted">Descargá una plantilla con Clientes, Motos y Artículos. Podés completar sólo las pestañas que necesites; las vacías se ignoran. Las motos se relacionan con su cliente mediante cliente_codigo.</p><div class="hero-actions"><button data-action="download-import-template">Descargar plantilla</button><button class="secondary" data-action="import-workbook">Importar plantilla</button></div></section><section class="panel"><div class="panel-head"><h3>Control de esta copia</h3></div>${transferInfoHtml()}</section><section class="panel"><div class="panel-head"><h3>Herramientas</h3></div><div class="hero-actions"><button class="secondary" data-action="reset-demo">Restablecer demo</button></div></section>`}
 };
 
-function txTable(rows){return `<div class="table-wrap"><table><thead><tr><th>Fecha</th><th>Tipo</th><th>Categoría</th><th>Descripción</th><th>Medio</th><th>Importe</th></tr></thead><tbody>${rows.map(t=>`<tr><td>${dateLabel(t.date)}</td><td><span class="badge ${t.type==='income'?'ok':'danger'}">${t.type==='income'?'Ingreso':'Gasto'}</span></td><td>${esc(t.category)}</td><td>${esc(t.description)}</td><td>${esc(t.method||'—')}</td><td class="money ${t.type==='income'?'positive':'negative'}">${t.type==='income'?'+':'−'} ${money(t.amount)}</td></tr>`).join('')||'<tr><td colspan="6" class="empty">Sin movimientos</td></tr>'}</tbody></table></div>`}
+function txTable(rows){return `<div class="table-wrap"><table><thead><tr><th>Fecha</th><th>Tipo</th><th>Categoría</th><th>Descripción</th><th>Medio</th><th>Importe</th><th></th></tr></thead><tbody>${rows.map(t=>`<tr><td>${dateLabel(t.date)}</td><td><span class="badge ${t.type==='income'?'ok':'danger'}">${t.type==='income'?'Ingreso':'Gasto'}</span></td><td>${esc(t.category)}</td><td>${esc(t.description)}</td><td>${esc(t.method||'—')}</td><td class="money ${t.type==='income'?'positive':'negative'}">${t.type==='income'?'+':'−'} ${money(t.amount)}</td><td><button class="secondary" data-action="edit-transaction" data-id="${esc(t.id)}">Editar</button></td></tr>`).join('')||'<tr><td colspan="7" class="empty">Sin movimientos</td></tr>'}</tbody></table></div>`}
 
 function field(label,name,value='',type='text',extra=''){return `<label class="field"><span>${label}</span><input name="${name}" type="${type}" value="${esc(value)}" ${extra}></label>`}
 function selectField(label,name,opts,value=''){return `<label class="field"><span>${label}</span><select name="${name}">${opts.map(o=>`<option value="${esc(o[0])}" ${String(o[0])===String(value)?'selected':''}>${esc(o[1])}</option>`).join('')}</select></label>`}
@@ -1006,137 +1006,97 @@ function issueReceipt(r){
  save('Comprobante emitido. Quedó pendiente de cobro.');
  setTimeout(()=>action('view-receipt',r.id),0);
 }
-function registerClientPayment(clientId,focusReceiptId=''){
- const client=byId('clients',clientId);if(!client)return;
- const pending=(db.receipts||[]).filter(r=>r.clientId===clientId&&r.issuedAt&&receiptBalance(r)>0.01).sort((a,b)=>String(a.date).localeCompare(String(b.date)));
- if(!pending.length){toast('Este cliente no tiene comprobantes pendientes.');return}
 
- const initialTotal=pending.reduce((s,r)=>s+(r.id===focusReceiptId?receiptBalance(r):0),0);
- const methodOpts=paymentMethodOptions();
- const methodOptionsHtml=methodOpts.map(o=>'<option value="'+esc(o[0])+'">'+esc(o[1])+'</option>').join('');
- const methodRow=(amount=0,removable=false)=>'<div class="kpi-line payment-method-row">'+
-  '<label class="field" style="min-width:180px"><span>Medio de pago</span><select class="payment-method-select">'+methodOptionsHtml+'</select></label>'+
-  '<label class="field" style="max-width:160px"><span>Importe</span><input class="payment-method-amount" type="number" min="0" step="0.01" value="'+(amount||'')+'"></label>'+
-  (removable?'<button type="button" class="ghost payment-method-remove">Quitar</button>':'')+'</div>';
-
- const receiptRows=pending.map(r=>{
-  const bal=receiptBalance(r),def=r.id===focusReceiptId?bal:0;
-  return '<div class="kpi-line payment-doc-row"><div><strong>'+esc(r.number)+'</strong><div class="small muted">'+dateLabel(r.date)+' · Saldo '+money(bal)+'</div></div>'+
-   '<div class="inline-group"><button type="button" class="secondary payment-apply-received" data-receipt-id="'+r.id+'" data-balance="'+bal+'">Todo</button>'+
-   '<label class="field" style="max-width:150px"><span>Aplicar</span><input class="payment-allocation" name="alloc_'+r.id+'" data-receipt-id="'+r.id+'" data-balance="'+bal+'" type="number" min="0" max="'+bal+'" step="0.01" value="'+def+'"></label></div></div>';
- }).join('');
-
- openDialog('Registrar cobro',client.name,
-  '<div class="form-grid">'+
-   field('Fecha','date',today(),'date')+
-   field('Referencia / observación','reference')+
-  '</div>'+
-  '<h3 style="margin-top:14px">Medios de pago</h3>'+
-  '<div class="notice">Cargá cuánto recibís por cada medio. Podés agregar todos los que necesites.</div>'+
-  '<div id="paymentMethodsList">'+methodRow(initialTotal,false)+'</div>'+
-  '<div class="hero-actions" style="margin-top:8px"><button type="button" class="secondary" id="addPaymentMethodBtn">+ Agregar otro medio</button></div>'+
-  '<div class="kpi-line" style="margin-top:10px"><span>Total recibido</span><strong id="paymentMethodsTotal">'+money(initialTotal)+'</strong></div>'+
-  '<div class="panel-head" style="margin-top:18px"><h3>Aplicar a comprobantes</h3><button type="button" class="secondary" id="autoDistributePaymentBtn">Distribuir</button></div>'+
-  '<div class="notice">Distribuir reparte el total recibido entre los comprobantes pendientes sin superar sus saldos. También podés usar “Todo” en uno o escribir los importes manualmente.</div>'+
-  '<div>'+receiptRows+'</div>'+
-  '<div class="kpi-line" style="margin-top:10px"><span>Total aplicado</span><strong id="paymentAllocationTotal">'+money(initialTotal)+'</strong></div>'+
-  '<div class="notice" id="paymentDifferenceNotice" style="margin-top:8px">El total recibido debe quedar completamente aplicado antes de confirmar.</div>',
-  fd=>{
-   const rawTenders=[];
-   $$('#dialogBody .payment-method-row').forEach(row=>{
-    const method=row.querySelector('.payment-method-select')?.value||'';
-    const amount=num(row.querySelector('.payment-method-amount')?.value);
-    if(method&&amount>0)rawTenders.push({method,amount});
-   });
-   const tenderTotal=rawTenders.reduce((s,x)=>s+x.amount,0);
-   if(!rawTenders.length||tenderTotal<=0){alert('Ingresá al menos un medio de pago con importe.');return false}
-
-   const allocations=[];
-   for(const r of pending){
-    const amount=num(fd.get('alloc_'+r.id));if(amount<=0)continue;
-    const bal=receiptBalance(r);
-    if(amount>bal+0.01){alert('El importe aplicado a '+r.number+' supera su saldo.');return false}
-    allocations.push({receipt:r,amount});
-   }
-   const allocatedTotal=allocations.reduce((s,x)=>s+x.amount,0);
-   if(allocatedTotal<=0){alert('Aplicá el cobro al menos a un comprobante.');return false}
-   if(Math.abs(tenderTotal-allocatedTotal)>0.01){
-    alert('El total recibido ('+money(tenderTotal)+') debe coincidir con el total aplicado a comprobantes ('+money(allocatedTotal)+').');
-    return false;
-   }
-
-   const batchId=uid(),date=fd.get('date'),reference=fd.get('reference');
-   const methodSummary=rawTenders.length===1?rawTenders[0].method:rawTenders.map(t=>t.method+' '+money(t.amount)).join(' + ');
-   for(const a of allocations){
-    a.receipt.payments.push({id:uid(),batchId,date,amount:a.amount,method:methodSummary,methodSummary,reference});
-   }
-   const ids=allocations.map(a=>a.receipt.id),numbers=allocations.map(a=>a.receipt.number);
-   for(const t of rawTenders){
-    db.transactions.push({
-     id:uid(),date,type:'income',category:'Cobros',categoryId:findCategoryByName('Cobros','income')?.id||'',economicNature:'collection',
-     description:'Cobro '+client.name+' · '+numbers.join(', '),amount:t.amount,method:t.method,reference:reference||numbers.join(', '),
-     clientId,sourceReceiptId:ids[0]||'',sourceReceiptIds:ids,paymentBatchId:batchId,paymentId:batchId
-    });
-   }
-   save('Cobro registrado por '+money(tenderTotal)+(rawTenders.length>1?' en '+rawTenders.length+' medios de pago.':'.'));return true;
-  },true,'Confirmar cobro'
- );
-
- setTimeout(()=>{
-  const allocations=()=>$$('#dialogBody .payment-allocation');
-  const methodAmounts=()=>$$('#dialogBody .payment-method-amount');
-  const allocOut=$('#paymentAllocationTotal'),methodOut=$('#paymentMethodsTotal'),diff=$('#paymentDifferenceNotice'),list=$('#paymentMethodsList'),add=$('#addPaymentMethodBtn'),autoDistribute=$('#autoDistributePaymentBtn');
-
-  const totals=()=>({
-   received:methodAmounts().reduce((s,x)=>s+num(x.value),0),
-   applied:allocations().reduce((s,x)=>s+num(x.value),0)
-  });
-  const recalc=()=>{
-   const {received,applied}=totals();
-   if(methodOut)methodOut.textContent=money(received);
-   if(allocOut)allocOut.textContent=money(applied);
-   if(diff){
-    const delta=received-applied;
-    diff.textContent=Math.abs(delta)<=0.01?'✓ Todo el cobro está aplicado.':(delta>0?'Quedan '+money(delta)+' sin aplicar a comprobantes.':'Estás aplicando '+money(Math.abs(delta))+' más de lo recibido.');
-   }
-  };
-  const bindMethods=()=>{
-   $$('#dialogBody .payment-method-amount').forEach(x=>x.oninput=recalc);
-   $$('#dialogBody .payment-method-remove').forEach(btn=>btn.onclick=()=>{btn.closest('.payment-method-row')?.remove();recalc()});
-  };
-
-  allocations().forEach(x=>x.oninput=recalc);
-  if(autoDistribute)autoDistribute.onclick=()=>{
-   const {received}=totals();
-   if(received<=0){alert('Primero cargá el importe recibido en los medios de pago.');return}
-   let remaining=received;
-   allocations().forEach(input=>{
-    const balance=num(input.dataset.balance);
-    const applied=Math.min(balance,Math.max(0,remaining));
-    input.value=applied;
-    remaining-=applied;
-   });
-   recalc();
-   if(remaining>0.01)toast('Se distribuyó todo el saldo disponible. Quedan '+money(remaining)+' sin aplicar.');
-  };
-  $$('#dialogBody .payment-apply-received').forEach(btn=>btn.onclick=()=>{
-   const {received}=totals();
-   if(received<=0){alert('Primero cargá el importe recibido en los medios de pago.');return}
-   const balance=num(btn.dataset.balance),input=$('#dialogBody [name="alloc_'+btn.dataset.receiptId+'"]');
-   if(!input)return;
-   allocations().forEach(x=>x.value=0);
-   const applied=Math.min(received,balance);
-   input.value=applied;
-   recalc();
-   if(received>balance+0.01)toast('Se aplicó el saldo completo de '+money(balance)+'. Quedan '+money(received-balance)+' para distribuir.');
-  });
-
-  if(add)add.onclick=()=>{
-   list.insertAdjacentHTML('beforeend',methodRow(0,true));bindMethods();recalc();
-  };
-  bindMethods();recalc();
- },0);
+function payKind(t){const n=transactionNature(t);return t.type==='income'&&n==='collection'?'client':t.type==='expense'&&n==='supplier_payment'?'supplier':''}
+function payField(k){return k==='client'?'clientId':'supplierId'}
+function payDocs(k){return k==='client'?db.receipts:db.purchases}
+function payParties(k){return k==='client'?db.clients:db.suppliers}
+function payParty(t,k=payKind(t)){return k?(t[payField(k)]||(k==='client'?byId('receipts',t.sourceReceiptId)?.clientId:byId('purchases',t.sourcePurchaseId)?.supplierId)||''):''}
+function payKey(t){return t.paymentBatchId||t.paymentId||t.id}
+function cents(v){return Math.round(num(v)*100)}
+function payLabel(k,d){return k==='client'?d.number:d.reference||'Compra '+dateLabel(d.date)}
+function payTotal(k,d){return k==='client'?documentTotal(d):num(d.total)}
+function payGroup(t){
+ const k=payKind(t),party=payParty(t,k),key=payKey(t),tx=db.transactions.filter(x=>payKind(x)===k&&payParty(x,k)===party&&payKey(x)===key),alloc=[];
+ if(k&&party)for(const d of payDocs(k))if(d[payField(k)]===party)for(const p of d.payments||[])if(p.id===key||p.batchId===key)alloc.push({d,p});
+ return {k,party,key,tx,alloc,total:tx.reduce((n,x)=>n+cents(x.amount),0),applied:alloc.reduce((n,x)=>n+cents(x.p.amount),0)};
 }
+function payGroups(k,party){const seen=new Set(),out=[];for(const t of db.transactions)if(payKind(t)===k&&payParty(t,k)===party&&!seen.has(payKey(t))){seen.add(payKey(t));out.push(payGroup(t))}return out.sort((a,b)=>String(b.tx[0].date).localeCompare(String(a.tx[0].date)))}
+function payAdvance(k,party,end=today()){return payGroups(k,party).reduce((n,g)=>n+Math.max(0,g.tx.filter(t=>t.date<=end).reduce((x,t)=>x+cents(t.amount),0)-g.alloc.filter(a=>a.p.date<=end).reduce((x,a)=>x+cents(a.p.amount),0)),0)/100}
+function payAvailable(k,d,old){return Math.max(0,cents(payTotal(k,d))-(d.payments||[]).filter(p=>!old?.alloc.some(a=>a.d===d&&a.p===p)).reduce((n,p)=>n+cents(p.amount),0))}
+function removePay(old,reason){
+ if(!old)return;
+ if(!Array.isArray(db.paymentCorrections))db.paymentCorrections=[];
+ db.paymentCorrections.push({date:new Date().toISOString(),reason,transactions:old.tx.map(t=>({...t})),allocations:old.alloc.map(a=>({documentId:a.d.id,payment:{...a.p}}))});
+ const ids=new Set(old.tx.map(t=>t.id));db.transactions=db.transactions.filter(t=>!ids.has(t.id));
+ for(const a of old.alloc)a.d.payments=(a.d.payments||[]).filter(p=>p!==a.p);
+}
+function commitPay(k,party,date,reference,tenders,alloc,old,category,note=''){
+ const person=payParties(k).find(x=>x.id===party);
+ if(!person||!date)return 'Elegí una cuenta y una fecha válidas.';
+ if(old&&old.applied>old.total)return 'El pago original no coincide con sus imputaciones. No se modificó.';
+ if(!tenders.length||tenders.some(t=>!t.method||!Number.isSafeInteger(t.amount)||t.amount<=0))return 'Ingresá importes y medios válidos.';
+ const total=tenders.reduce((n,t)=>n+t.amount,0),applied=alloc.reduce((n,a)=>n+a.amount,0);
+ if(!Number.isSafeInteger(total)||!Number.isSafeInteger(applied)||applied>total)return 'No podés imputar más que el total del movimiento.';
+ const seen=new Set();
+ for(const a of alloc){
+  if(!a.d||!payDocs(k).includes(a.d)||a.d[payField(k)]!==party||(k==='client'&&!a.d.issuedAt)||seen.has(a.d.id)||!Number.isSafeInteger(a.amount)||a.amount<=0||a.amount>payAvailable(k,a.d,old))return 'Revisá los importes imputados.';
+  seen.add(a.d.id);
+ }
+ const key=old?.key||uid(),type=k==='client'?'income':'expense',nature=k==='client'?'collection':'supplier_payment',cat=category||old?.tx[0]?.category||(k==='client'?'Cobros':'Pago a proveedor');
+ const summary=tenders.map(t=>t.method+(tenders.length>1?' '+money(t.amount/100):'')).join(' + ');
+ const ids=alloc.map(a=>a.d.id),labels=alloc.map(a=>payLabel(k,a.d));
+ const rows=tenders.map((t,i)=>({id:old?.tx[i]?.id||uid(),date,type,category:cat,categoryId:findCategoryByName(cat,type)?.id||'',economicNature:nature,description:(k==='client'?'Cobro ':'Pago ')+person.name+(note?' · '+note:'')+(labels.length?' · '+labels.join(', '):'')+(total>applied?' · A cuenta '+money((total-applied)/100):''),amount:t.amount/100,method:t.method,reference,accountNote:note,[payField(k)]:party,paymentBatchId:key,paymentId:key,...(k==='client'?{sourceReceiptId:ids[0]||'',sourceReceiptIds:ids}:{sourcePurchaseId:ids[0]||'',sourcePurchaseIds:ids})}));
+ const records=alloc.map(a=>({d:a.d,p:{id:uid(),batchId:key,date,amount:a.amount/100,method:summary,methodSummary:summary,reference}}));
+ removePay(old,'correction');
+ for(const a of records){if(!Array.isArray(a.d.payments))a.d.payments=[];a.d.payments.push(a.p)}
+ db.transactions.push(...rows);return '';
+}
+function payButtons(k,party){
+ const groups=payGroups(k,party);
+ return '<h3 style="margin-top:16px">'+(k==='client'?'Cobros':'Pagos')+'</h3>'+(groups.length?groups.map(g=>{const t=g.tx[0];return '<div class="kpi-line"><div><strong>'+dateLabel(t.date)+' · '+money(g.total/100)+'</strong><div class="small muted">'+esc(g.tx.map(x=>x.method).join(' + '))+' · '+esc(t.reference||'Sin referencia')+'<br>Imputado '+money(g.applied/100)+' · A cuenta '+money(Math.max(0,g.total-g.applied)/100)+'</div></div><div class="table-actions"><button type="button" class="secondary" data-action="edit-account-payment" data-id="'+esc(t.id)+'">Imputar / editar</button><button type="button" class="ghost" data-action="annul-account-payment" data-id="'+esc(t.id)+'">Anular</button></div></div>'}).join(''):'<div class="empty">Sin movimientos registrados.</div>');
+}
+function supplierSummary(id,end=today()){
+ const docs=db.purchases.filter(d=>d.supplierId===id),billed=docs.filter(d=>d.date<=end).reduce((n,d)=>n+num(d.total),0),advance=payAdvance('supplier',id,end),paid=docs.reduce((n,d)=>n+(d.payments||[]).filter(p=>!p.date||p.date<=end).reduce((x,p)=>x+num(p.amount),0),0)+advance;
+ return {billed,paid,advance,balance:billed-paid};
+}
+function supplierAccount(id){
+ const p=byId('suppliers',id);if(!p)return;const v=supplierSummary(id);
+ openDialog('Cuenta corriente',p.name,'<div class="metrics"><div class="metric primary"><span>Saldo a pagar (negativo = a favor)</span><strong>'+money(v.balance)+'</strong></div><div class="metric"><span>Compras</span><strong>'+money(v.billed)+'</strong></div><div class="metric"><span>Pagos</span><strong>'+money(v.paid)+'</strong></div><div class="metric"><span>A cuenta sin imputar</span><strong>'+money(v.advance)+'</strong></div></div><button type="button" data-action="pay-supplier-direct" data-id="'+esc(id)+'">Registrar pago</button><h3>Compras</h3>'+db.purchases.filter(d=>d.supplierId===id).map(d=>'<div class="kpi-line"><div><strong>'+esc(payLabel('supplier',d))+'</strong><div class="small muted">'+dateLabel(d.date)+' · '+money(d.total)+'</div></div><strong>Saldo '+money(purchaseBalance(d))+'</strong></div>').join('')+payButtons('supplier',id),()=>{},false);
+}
+function accountPay(k,party,focusId='',oldTx=null,initial={},back=false){
+ const old=oldTx?payGroup(oldTx):null,parties=payParties(k);
+ if(!parties.length){alert('Primero cargá un '+(k==='client'?'cliente.':'proveedor.'));return}
+ if(old&&(old.k!==k||old.applied>old.total)){alert('El pago original tiene inconsistencias. No se modificó nada.');return}
+ let active=party||old?.party||parties[0].id;
+ const focus=payDocs(k).find(d=>d.id===focusId&&d[payField(k)]===active&&(k==='supplier'||d.issuedAt));
+ const amount=initial.amount??(focus?payAvailable(k,focus,old)/100:'');
+ const tenders=old&&old.party?old.tx.map(t=>({method:t.method,amount:t.amount})):[{method:initial.method||old?.tx[0]?.method||'',amount}];
+ const methods=paymentMethodOptions(true);for(const t of tenders)if(t.method&&!methods.some(x=>x[0]===t.method))methods.push([t.method,t.method]);
+ let rowNo=0;
+ const row=(t={})=>{const i=rowNo++;return '<div class="kpi-line pay-row"><div style="flex:1">'+selectField('Medio','pay_method_'+i,methods,t.method||methods[0]?.[0])+'</div><div style="flex:1">'+field('Importe','pay_amount_'+i,t.amount??'','number','min="0" step="0.01"')+'</div><button type="button" class="ghost pay-remove">Quitar</button></div>'};
+ openDialog(old?'Editar / imputar '+(k==='client'?'cobro':'pago'):(k==='client'?'Registrar cobro':'Registrar pago'),k==='client'?'Cliente':'Proveedor',
+ '<div class="form-grid">'+selectField(k==='client'?'Cliente':'Proveedor','party',parties.map(p=>[p.id,p.name]),active)+field('Fecha','date',initial.date||old?.tx[0]?.date||today(),'date','required')+field('Referencia / observación','reference',initial.reference??old?.tx[0]?.reference??'')+'</div><h3>Medios de pago</h3><div id="payRows">'+tenders.map(row).join('')+'</div><button type="button" class="secondary" id="payAdd">+ Otro medio</button><div class="kpi-line"><span>Total</span><strong id="payTotal"></strong></div><details '+(focus||old?.applied?'open':'')+'><summary><strong>Imputar a '+(k==='client'?'comprobantes':'compras')+' (opcional)</strong></summary><div id="payDocs"></div><button type="button" class="secondary" id="payDistribute">Distribuir por antigüedad</button></details><div class="kpi-line"><span>Imputado</span><strong id="payApplied"></strong></div><div id="payNotice" class="notice"></div>',
+ fd=>{
+  const ts=$$('#payRows .pay-row').map(el=>({method:el.querySelector('select').value,amount:cents(el.querySelector('input').value)})).filter(t=>t.amount!==0);
+  const as=$$('#payDocs input').map(el=>({d:payDocs(k).find(d=>d.id===el.dataset.doc),amount:cents(el.value)})).filter(a=>a.amount!==0);
+  const chosen=fd.get('party'),err=commitPay(k,chosen,fd.get('date'),fd.get('reference'),ts,as,old,initial.category,initial.note??old?.tx[0]?.accountNote??'');
+  if(err){alert(err);return false}
+  save(old?'Movimiento corregido.':'Movimiento registrado.');
+  if(back)setTimeout(()=>k==='client'?action('client-account',chosen):supplierAccount(chosen),0);return true;
+ },true,old?'Guardar cambios':(k==='client'?'Guardar cobro':'Guardar pago'),true);
+ const list=$('#payDocs'),rows=$('#payRows'),partyEl=$('#dialogForm [name="party"]');
+ const totals=()=>({total:$$('#payRows input').reduce((n,x)=>n+cents(x.value),0),applied:$$('#payDocs input').reduce((n,x)=>n+cents(x.value),0)});
+ const recalc=()=>{const {total,applied}=totals();$('#payTotal').textContent=money(total/100);$('#payApplied').textContent=money(applied/100);$('#payNotice').textContent=applied>total?'La imputación supera el importe.':'A cuenta sin imputar: '+money((total-applied)/100)+'. Podés aplicarlo más adelante sin duplicar caja.'};
+ const bind=()=>{rows.querySelectorAll('input').forEach(x=>x.oninput=recalc);rows.querySelectorAll('.pay-remove').forEach(b=>b.onclick=()=>{if(rows.children.length>1)b.closest('.pay-row').remove();else b.closest('.pay-row').querySelector('input').value='';recalc()})};
+ const docs=(initialValues=false)=>{list.innerHTML=payDocs(k).filter(d=>d[payField(k)]===active&&(k==='supplier'||d.issuedAt)&&payAvailable(k,d,old)>0).sort((a,b)=>String(a.date).localeCompare(String(b.date))).map(d=>{const available=payAvailable(k,d,old),val=initialValues?(old?old.alloc.filter(a=>a.d===d).reduce((n,a)=>n+cents(a.p.amount),0):d===focus?Math.min(available,cents(amount)):0):0;return '<div class="kpi-line"><div><strong>'+esc(payLabel(k,d))+'</strong><div class="small muted">'+dateLabel(d.date)+' · Disponible '+money(available/100)+'</div></div><label class="field" style="max-width:140px"><span>Imputar</span><input name="allocation_'+esc(d.id)+'" data-doc="'+esc(d.id)+'" data-max="'+available+'" type="number" min="0" max="'+available/100+'" step="0.01" value="'+val/100+'"></label></div>'}).join('')||'<div class="empty">Sin comprobantes pendientes. Podés guardar a cuenta.</div>';list.querySelectorAll('input').forEach(x=>x.oninput=recalc);recalc()};
+ partyEl.onchange=()=>{active=partyEl.value;docs()};
+ $('#payAdd').onclick=()=>{rows.insertAdjacentHTML('beforeend',row());bind();recalc()};
+ $('#payDistribute').onclick=()=>{let left=totals().total;list.querySelectorAll('input').forEach(x=>{const a=Math.min(Math.max(0,left),num(x.dataset.max));x.value=a/100;left-=a});recalc()};
+ bind();docs(true);$('#formDialog').dataset.initialForm=formSnapshot($('#dialogForm'));
+}
+function registerClientPayment(clientId,focusReceiptId=''){accountPay('client',clientId,focusReceiptId)}
+
 function registerReceiptPayment(r){
  if(!r?.issuedAt){alert('Primero emití el comprobante.');return}
  if(receiptBalance(r)<=0){toast('Este comprobante ya está cobrado.');return}
@@ -1445,7 +1405,7 @@ function applyPurchaseInventory(productId,qty,unitCost){
 }
 function updatePurchasePaymentDescriptions(p){
  for(const t of db.transactions||[]){
-  if(t.sourcePurchaseId!==p.id)continue;
+  if(t.paymentBatchId||t.sourcePurchaseId!==p.id)continue;
   t.description='Pago '+supplierName(p.supplierId)+' · '+(p.reference||'');
   if(!t.reference)t.reference=p.reference||'';
  }
@@ -1453,29 +1413,7 @@ function updatePurchasePaymentDescriptions(p){
 function purchasePaid(p){return (p.payments||[]).reduce((s,x)=>s+num(x.amount),0)}
 function purchaseBalance(p){return Math.max(0,num(p.total)-purchasePaid(p))}
 function purchaseStatus(p){const paid=purchasePaid(p),total=num(p.total);return paid<=0?'pending':paid+0.01>=total?'paid':'partial'}
-function registerPurchasePayment(p){
- if(!p)return;
- if(!Array.isArray(p.payments))p.payments=[];
- const balance=purchaseBalance(p);
- if(balance<=0){toast('Esta compra ya está pagada.');return}
- openDialog('Registrar pago a proveedor',supplierName(p.supplierId),
-  '<div class="form-grid">'+
-  field('Fecha','date',today(),'date')+
-  field('Importe','amount',balance,'number','min="0.01" step="0.01"')+
-  selectField('Medio','method',paymentMethodOptions())+
-  field('Referencia / observación','reference')+
-  '<div class="notice field full">Saldo pendiente actual: <strong>'+money(balance)+'</strong>. Podés registrar pagos parciales. <strong>Cancelar cierra sin registrar el pago.</strong></div></div>',
-  fd=>{
-   const amount=num(fd.get('amount'));if(amount<=0){alert('Ingresá un importe válido.');return false}
-   if(amount>purchaseBalance(p)+0.01){alert('El pago no puede superar el saldo pendiente.');return false}
-   const pay={id:uid(),date:fd.get('date'),amount,method:fd.get('method'),reference:fd.get('reference')};
-   p.payments.push(pay);
-   db.transactions.push({id:uid(),date:pay.date,type:'expense',category:'Pago a proveedor',categoryId:findCategoryByName('Pago a proveedor','expense')?.id||'',economicNature:'supplier_payment',description:'Pago '+supplierName(p.supplierId)+' · '+(p.reference||''),amount:pay.amount,method:pay.method,reference:pay.reference||p.reference||'',sourcePurchaseId:p.id,paymentId:pay.id});
-   save(purchaseBalance(p)<=0.01?'Compra pagada.':'Pago parcial registrado.');
-   return true;
-  },true,'Confirmar pago'
- );
-}
+function registerPurchasePayment(p){if(p)accountPay('supplier',p.supplierId,p.id)}
 function daysBetween(a,b){
  const da=new Date(a+'T12:00:00'),dbb=new Date(b+'T12:00:00');
  return Math.round((dbb-da)/86400000);
@@ -1518,6 +1456,7 @@ function clientAccountEntries(clientId){
   entries.push({date:r.date||today(),sortKey:(r.date||today())+'|0|'+r.number,type:'charge',description:'Comprobante '+r.number,method:'',debit:documentTotal(r),credit:0,receiptId:r.id});
   for(const p of r.payments||[])entries.push({date:p.date||r.date||today(),sortKey:(p.date||r.date||today())+'|1|'+r.number+'|'+p.id,type:'payment',description:'Cobro '+r.number,method:paymentRecordMethodLabel(p),debit:0,credit:num(p.amount),receiptId:r.id});
  }
+ for(const g of payGroups('client',clientId)){if(g.total<=g.applied)continue;const t=g.tx[0];entries.push({date:t.date||today(),sortKey:(t.date||today())+'|1|advance|'+g.key,type:'payment',description:'Cobro a cuenta '+(t.reference||''),method:g.tx.map(x=>x.method).join(' + '),debit:0,credit:(g.total-g.applied)/100,receiptId:''})}
  entries.sort((a,b)=>a.sortKey.localeCompare(b.sortKey));
  let balance=0;for(const e of entries){balance+=num(e.debit)-num(e.credit);e.balance=balance}
  return entries;
@@ -1528,17 +1467,17 @@ function clientAccountBalance(clientId){
 function clientAccountSummary(clientId,endDate=today()){
  const receipts=(db.receipts||[]).filter(r=>r.clientId===clientId&&r.issuedAt&&r.date&&r.date<=endDate);
  const billed=receipts.reduce((s,r)=>s+documentTotal(r),0);
- const collected=receipts.reduce((s,r)=>s+(r.payments||[]).filter(p=>!p.date||p.date<=endDate).reduce((x,p)=>x+num(p.amount),0),0);
+ const collected=clientAccountEntries(clientId).filter(e=>e.date<=endDate).reduce((s,e)=>s+num(e.credit),0);
  const pending=receipts.map(r=>({receipt:r,balance:receiptBalanceAsOf(r,endDate)})).filter(x=>x.balance>0.01).sort((a,b)=>String(a.receipt.date).localeCompare(String(b.receipt.date)));
- const balance=pending.reduce((s,x)=>s+x.balance,0),oldest=pending[0]?.receipt?.date||'',oldestDays=oldest?Math.max(0,daysBetween(oldest,endDate)):0,lastMovement=clientAccountEntries(clientId).filter(e=>e.date<=endDate).slice(-1)[0]?.date||'';
- return {billed,collected,balance,pending,oldest,oldestDays,lastMovement};
+ const balance=billed-collected,oldest=pending[0]?.receipt?.date||'',oldestDays=oldest?Math.max(0,daysBetween(oldest,endDate)):0,lastMovement=clientAccountEntries(clientId).filter(e=>e.date<=endDate).slice(-1)[0]?.date||'';
+ return {billed,collected,balance,pending,oldest,oldestDays,lastMovement,advance:payAdvance('client',clientId,endDate)};
 }
 function receivableByClient(endDate=today()){return db.clients.map(cl=>({clientId:cl.id,name:cl.name,...clientAccountSummary(cl.id,endDate)})).filter(x=>x.balance>0.01).sort((a,b)=>b.balance-a.balance)}
 
 function clientAccountHtml(clientId){
  const rows=clientAccountEntries(clientId),s=clientAccountSummary(clientId);
- return '<div class="metrics"><div class="metric primary"><span>Saldo actual</span><strong>'+money(s.balance)+'</strong></div><div class="metric"><span>Total facturado</span><strong>'+money(s.billed)+'</strong></div><div class="metric"><span>Total cobrado</span><strong>'+money(s.collected)+'</strong></div><div class="metric"><span>Comprobantes pendientes</span><strong>'+s.pending.length+'</strong></div></div>'+
- (s.balance>0?'<div class="notice" style="margin:12px 0">Deuda más antigua: <strong>'+dateLabel(s.oldest)+'</strong> · antigüedad <strong>'+s.oldestDays+' días</strong>. Último movimiento: '+(dateLabel(s.lastMovement)||'—')+'.</div>':'<div class="notice" style="margin:12px 0">La cuenta corriente no tiene saldo pendiente.</div>')+
+ return '<div class="metrics"><div class="metric primary"><span>Saldo actual</span><strong>'+money(s.balance)+'</strong></div><div class="metric"><span>Total facturado</span><strong>'+money(s.billed)+'</strong></div><div class="metric"><span>Total cobrado</span><strong>'+money(s.collected)+'</strong></div><div class="metric"><span>Comprobantes pendientes</span><strong>'+s.pending.length+'</strong></div><div class="metric"><span>A cuenta sin imputar</span><strong>'+money(s.advance)+'</strong></div></div>'+
+ (s.balance>0?'<div class="notice" style="margin:12px 0">Deuda más antigua: <strong>'+dateLabel(s.oldest)+'</strong> · antigüedad <strong>'+s.oldestDays+' días</strong>. Último movimiento: '+(dateLabel(s.lastMovement)||'—')+'.</div>':'<div class="notice" style="margin:12px 0">La cuenta corriente no tiene saldo neto pendiente.'+(s.balance<0?' Saldo a favor: '+money(-s.balance):'')+'</div>')+
  (s.pending.length?'<h3>Comprobantes pendientes</h3>'+s.pending.map(x=>'<div class="kpi-line"><div><strong>'+esc(x.receipt.number)+'</strong><div class="small muted">'+dateLabel(x.receipt.date)+' · '+esc(bikeName(x.receipt.bikeId))+'</div></div><strong>'+money(x.balance)+'</strong></div>').join(''):'')+
  '<h3 style="margin-top:18px">Movimientos</h3>'+(rows.length?'<div class="table-wrap"><table><thead><tr><th>Fecha</th><th>Detalle</th><th>Medio</th><th>Debe</th><th>Haber</th><th>Saldo</th></tr></thead><tbody>'+rows.map(e=>'<tr><td>'+dateLabel(e.date)+'</td><td>'+esc(e.description)+'</td><td>'+esc(e.method||'—')+'</td><td>'+(e.debit?money(e.debit):'—')+'</td><td>'+(e.credit?money(e.credit):'—')+'</td><td><strong>'+money(e.balance)+'</strong></td></tr>').join('')+'</tbody></table></div>':'<div class="empty">Este cliente todavía no tiene movimientos en cuenta corriente.</div>');
 }
@@ -1684,8 +1623,8 @@ function reportSnapshot(range=managementRange()){
  const ownerDraw=tx.filter(t=>transactionNature(t)==='owner_draw').reduce((s,t)=>s+num(t.amount),0);
  const investments=tx.filter(t=>transactionNature(t)==='investment').reduce((s,t)=>s+num(t.amount),0);
  const inventoryPurchases=(db.purchases||[]).filter(p=>dateInRange(p.date,range)).reduce((s,p)=>s+num(p.total),0);
- const receivable=issued.reduce((s,r)=>s+receiptBalanceAsOf(r,range.end),0);
- const payable=(db.purchases||[]).reduce((s,p)=>s+purchaseBalanceAsOf(p,range.end),0);
+ const receivable=db.clients.reduce((s,c)=>s+Math.max(0,clientAccountSummary(c.id,range.end).balance),0);
+ const payable=db.suppliers.reduce((s,p)=>s+Math.max(0,supplierSummary(p.id,range.end).balance),0);
  const stockValue=db.products.reduce((s,p)=>s+num(p.stock)*num(p.avgCost||p.lastCost),0);
  const committedValue=db.products.reduce((s,p)=>s+productCommitted(p.id)*num(p.avgCost||p.lastCost),0);
  const lapsed=clientVisitStats().filter(x=>x.overdue);
@@ -1893,15 +1832,19 @@ function action(a,id){
   const activeCount=(db.settings.paymentMethods||[]).filter(x=>x.active!==false).length;
   if(pm.active!==false&&activeCount<=1){alert('Debe quedar al menos una forma de pago activa.');return}
   pm.active=pm.active===false;save(pm.active?'Forma de pago activada.':'Forma de pago desactivada.');return}
- if(a==='client-account'){const cl=byId('clients',id);if(!cl)return;const bal=clientAccountSummary(cl.id).balance;openDialog('Cuenta corriente',cl.name,clientAccountHtml(cl.id)+'<div class="hero-actions" style="margin-top:14px">'+(bal>0?'<button type="button" data-action="collect-client-direct" data-id="'+cl.id+'">Registrar cobro</button>':'')+'<button type="button" class="secondary" data-action="client-account-excel" data-id="'+cl.id+'">Excel</button><button type="button" class="secondary" data-action="client-account-pdf" data-id="'+cl.id+'">PDF</button><button type="button" data-action="client-account-share" data-id="'+cl.id+'">Compartir</button></div>',()=>{},false);return}
+ if(a==='client-account'){const cl=byId('clients',id);if(!cl)return;const bal=clientAccountSummary(cl.id).balance;openDialog('Cuenta corriente',cl.name,clientAccountHtml(cl.id)+payButtons('client',cl.id)+'<div class="hero-actions" style="margin-top:14px">'+'<button type="button" data-action="collect-client-direct" data-id="'+cl.id+'">Registrar cobro</button>'+'<button type="button" class="secondary" data-action="client-account-excel" data-id="'+cl.id+'">Excel</button><button type="button" class="secondary" data-action="client-account-pdf" data-id="'+cl.id+'">PDF</button><button type="button" data-action="client-account-share" data-id="'+cl.id+'">Compartir</button></div>',()=>{},false);return}
  if(a==='client-account-excel'){exportClientAccountExcel(id);return}
  if(a==='client-account-pdf'){downloadClientAccountPdf(id);return}
  if(a==='client-account-share'){shareClientAccount(id);return}
  if(a==='collect-client'){
-  const clients=db.clients.filter(cl=>(db.receipts||[]).some(r=>r.clientId===cl.id&&r.issuedAt&&receiptBalance(r)>0.01));
-  if(!clients.length){toast('No hay clientes con saldos pendientes.');return}
+  const clients=db.clients;
+  if(!clients.length){toast('No hay clientes cargados.');return}
   openDialog('Registrar cobro','Elegir cliente',selectField('Cliente','clientId',clients.map(cl=>[cl.id,cl.name+' · '+money(clientAccountSummary(cl.id).balance)]),clients[0].id),fd=>{const cid=fd.get('clientId');setTimeout(()=>registerClientPayment(cid),0);return true});return}
- if(a==='collect-client-direct'){registerClientPayment(id);return}
+ if(a==='collect-client-direct'){accountPay('client',id,'',null,{},true);return}
+ if(a==='supplier-account'){supplierAccount(id);return}
+ if(a==='pay-supplier-direct'){accountPay('supplier',id,'',null,{},true);return}
+ if(a==='edit-account-payment'){const t=byId('transactions',id);if(t&&payKind(t))accountPay(payKind(t),payParty(t),'',t,{},true);return}
+ if(a==='annul-account-payment'){const t=byId('transactions',id);if(!t)return;const g=payGroup(t);if(!g.k||!g.party||g.applied>g.total){alert('No se puede anular automáticamente.');return}if(!confirm('¿Anular '+money(g.total/100)+'? Se revertirá caja y se liberarán las imputaciones.'))return;removePay(g,'annulment');save('Movimiento anulado.');g.k==='client'?action('client-account',g.party):supplierAccount(g.party);return}
  if(a==='new-client'||a==='edit-client'){
   const cl=id?byId('clients',id):{};
   openDialog(id?'Editar cliente':'Nuevo cliente','Clientes',
@@ -2050,7 +1993,8 @@ function action(a,id){
    fd=>{
     const newProductId=fd.get('productId'),newQty=num(fd.get('qty')),newCost=num(fd.get('unitCost')),newTotal=newQty*newCost,paid=purchasePaid(pur);
     if(newQty<=0){alert('Ingresá una cantidad válida.');return false}
-    if(newTotal+0.01<paid){alert('No podés dejar la compra en '+money(newTotal)+' porque ya tiene '+money(paid)+' pagado.');return false}
+    if(fd.get('supplierId')!==pur.supplierId&&paid>0.001){alert('Primero desimputá o corregí los pagos antes de cambiar el proveedor.');return false}
+     if(newTotal+0.01<paid){alert('No podés dejar la compra en '+money(newTotal)+' porque ya tiene '+money(paid)+' pagado.');return false}
     const stockChanged=newProductId!==oldLine.productId||Math.abs(newQty-num(oldLine.qty))>0.000001||Math.abs(newCost-num(oldLine.unitCost))>0.000001;
     if(stockChanged&&!canReversePurchaseStock(pur)){
       alert('No se puede corregir artículo, cantidad o costo porque el stock actual ya es menor que la cantidad original de esta compra. Podés corregir fecha, proveedor o referencia; para cambiar la mercadería habría que hacer un ajuste de stock separado.');
@@ -2316,25 +2260,32 @@ function action(a,id){
  if(a==='export-management-pdf'){downloadManagementPdf();return}
  if(a==='export-cash-excel'){exportCashExcel();return}
  if(a==='export-cash-pdf'){downloadCashPdf();return}
- if(a==='new-transaction'){
-  openDialog('Nuevo movimiento','Caja',
-   '<div class="form-grid">'+
-   field('Fecha','date',today(),'date')+
-   selectField('Tipo','type',[['income','Ingreso'],['expense','Egreso']],'income')+
-   '<label class="field"><span>Categoría</span><select name="category" id="transactionCategorySelect"></select></label>'+
-   field('Descripción','description','','text','required')+
-   field('Importe','amount','','number','min="0.01" step="0.01"')+
-   selectField('Medio','method',paymentMethodOptions())+
-   field('Referencia','reference')+
-   '</div>',
-   fd=>{const type=fd.get('type'),category=fd.get('category'),cat=findCategoryByName(category,type);db.transactions.push({id:uid(),date:fd.get('date'),type,category,categoryId:cat?.id||'',economicNature:cat?.nature||(type==='income'?'other_income':'operating_expense'),description:fd.get('description'),amount:num(fd.get('amount')),method:fd.get('method'),reference:fd.get('reference')});save('Movimiento registrado.');return true}
-  );
-  setTimeout(()=>{
-   const typeEl=$('#dialogForm [name="type"]'),catEl=$('#transactionCategorySelect');
-   const fill=()=>{const opts=transactionCategoryOptions(typeEl.value);catEl.innerHTML=opts.map(o=>'<option value="'+esc(o[0])+'">'+esc(o[1])+'</option>').join('')};
-   if(typeEl&&catEl){fill();typeEl.onchange=fill}
-  },0);
-  return}
+ if(a==='new-transaction'||a==='edit-transaction'){
+  const t=a==='edit-transaction'?byId('transactions',id):null;if(a==='edit-transaction'&&!t)return;
+  if(t&&payKind(t)&&payParty(t)){accountPay(payKind(t),payParty(t),'',t);return}
+  const type=t?.type||'income';
+  const options=(type)=>{const o=transactionCategoryOptions(type);if(t?.type===type&&t.category&&!o.some(x=>x[0]===t.category))o.push([t.category,t.category]);return o};
+  const methodOptions=paymentMethodOptions();if(t?.method&&!methodOptions.some(x=>x[0]===t.method))methodOptions.push([t.method,t.method]);
+  openDialog(t?'Editar movimiento':'Nuevo movimiento','Caja','<div class="form-grid">'+field('Fecha','date',t?.date||today(),'date','required')+selectField('Tipo','type',[['income','Ingreso'],['expense','Egreso']],type)+selectField('Categoría','category',options(type),t?.category)+'<div id="cashParty" class="field full"></div>'+field('Descripción','description',t?.description||'')+field('Importe','amount',t?.amount??'','number','min="0.01" step="0.01" required')+selectField('Medio','method',methodOptions,t?.method)+field('Referencia','reference',t?.reference||'')+'</div>',fd=>{
+   const type=fd.get('type'),category=fd.get('category'),cat=findCategoryByName(category,type),nature=cat?.nature||(t&&t.type===type&&t.category===category?transactionNature(t):type==='income'?'other_income':'operating_expense'),amount=num(fd.get('amount')),k=nature==='collection'?'client':nature==='supplier_payment'?'supplier':'';
+   if(amount<=0){alert('Ingresá un importe válido.');return false}
+   if(k){
+    const party=fd.get('cash_party');if(!party){alert('Elegí el cliente o proveedor.');return false}
+    if(t&&payKind(t)!==k){alert('Para vincular un movimiento anterior, debe ser de la misma clase de pago o cobro.');return false}
+    const initial={date:fd.get('date'),amount,method:fd.get('method'),reference:fd.get('reference'),category,note:fd.get('description')};
+    setTimeout(()=>accountPay(k,party,'',t,initial),0);return true;
+   }
+   if(!String(fd.get('description')||'').trim()){alert('Ingresá una descripción.');return false}
+   const v={id:t?.id||uid(),date:fd.get('date'),type,category,categoryId:cat?.id||'',economicNature:nature,description:fd.get('description'),amount,method:fd.get('method'),reference:fd.get('reference')};
+   if(t)Object.assign(t,v);else db.transactions.push(v);save('Movimiento guardado.');return true;
+  },true,'Guardar',true);
+  const typeEl=$('#dialogForm [name="type"]'),catEl=$('#dialogForm [name="category"]');
+  const fillParty=()=>{const n=findCategoryByName(catEl.value,typeEl.value)?.nature||(t?.type===typeEl.value&&t?.category===catEl.value?transactionNature(t):''),k=n==='collection'?'client':n==='supplier_payment'?'supplier':'';
+   $('#cashParty').innerHTML=k?selectField(k==='client'?'Cliente':'Proveedor','cash_party',[['','Elegir…'],...payParties(k).map(x=>[x.id,x.name])])+'<div class="notice">Continuá para imputar o dejar a cuenta.</div>':'';
+   $('#dialogSave').textContent=k?'Continuar':'Guardar';$('#dialogSave').dataset.label=$('#dialogSave').textContent;
+  };
+  typeEl.onchange=()=>{catEl.innerHTML=options(typeEl.value).map(o=>'<option value="'+esc(o[0])+'">'+esc(o[1])+'</option>').join('');fillParty()};catEl.onchange=fillParty;fillParty();$('#formDialog').dataset.initialForm=formSnapshot($('#dialogForm'));return
+ }
  if(a==='owner-draw'){
   openDialog('Retiro / sueldo del titular','Caja',
    '<div class="form-grid">'+
