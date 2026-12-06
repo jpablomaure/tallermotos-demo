@@ -80,7 +80,7 @@
   <div id="toast" class="toast"></div>
   <script>
 'use strict';
-const APP_VERSION='0.9.1';
+const APP_VERSION='0.9.2';
 const DATA_SCHEMA_VERSION=8;
 const STORE_KEY='taller_motos_web_v01';
 const MIGRATION_BACKUP_KEY='taller_motos_web_pre_migration_backup';
@@ -405,7 +405,6 @@ function bindView(){
  $$('[data-filter]').forEach(el=>el.onclick=()=>{const t=el.dataset.filter; if(t==='low-stock')navigate('products'); else if(t==='open-orders')navigate('orders'); else navigate(t)});
  const search=$('[data-search]'); if(search)search.oninput=()=>filterRows(search.value);
  $('[data-period-mode]').forEach(el=>el.onclick=()=>{managementPeriod.mode=el.dataset.periodMode;render()});
- const month=$('#managementMonth');if(month)month.onchange=()=>{managementPeriod.month=month.value||monthKey();managementPeriod.mode='monthYear';render()};
 }
 function filterRows(q){q=q.toLowerCase();$$('[data-rowtext]').forEach(el=>el.classList.toggle('hidden',!el.dataset.rowtext.toLowerCase().includes(q)))}
 
@@ -1235,17 +1234,13 @@ function managementPeriodLabel(){
 }
 function dateInRange(date,range=managementRange()){return !!date&&date>=range.start&&date<=range.end}
 function periodControlsHtml(){
- const m=managementPeriod.mode;
- return '<section class="panel"><div class="panel-head"><h3>Período</h3><strong>'+esc(managementPeriodLabel())+'</strong></div>'+
+ const m=managementPeriod.mode,advanced=m==='monthYear'||m==='range';
+ return '<section class="panel" style="padding:12px 14px"><div class="panel-head" style="margin-bottom:8px"><div><span class="small muted">Período seleccionado</span><h3 style="margin:2px 0 0">'+esc(managementPeriodLabel())+'</h3></div></div>'+
  '<div class="hero-actions">'+
  '<button class="'+(m==='week'?'':'secondary')+'" data-period-mode="week">Esta semana</button>'+
  '<button class="'+(m==='month'?'':'secondary')+'" data-period-mode="month">Este mes</button>'+
  '<button class="'+(m==='year'?'':'secondary')+'" data-period-mode="year">Este año</button>'+
- '</div><div class="form-grid" style="margin-top:12px">'+
- '<label class="field"><span>Mes / año</span><input id="managementMonth" type="month" value="'+esc(managementPeriod.month||monthKey())+'"></label>'+
- '<label class="field"><span>Desde</span><input id="managementStart" type="date" value="'+esc(managementPeriod.start||managementRange().start)+'"></label>'+
- '<label class="field"><span>Hasta</span><input id="managementEnd" type="date" value="'+esc(managementPeriod.end||managementRange().end)+'"></label>'+
- '<div class="field"><span>Rango personalizado</span><button type="button" data-action="apply-management-range">Aplicar rango</button></div>'+
+ '<button class="'+(advanced?'':'secondary')+'" data-action="advanced-period">Más períodos</button>'+
  '</div></section>';
 }
 function receiptDirectCost(r){
@@ -1665,6 +1660,26 @@ function action(a,id){
  if(a==='collect-receipt'){const r=byId('receipts',id);if(r)registerReceiptPayment(r);return}
  if(a==='receipt-pdf'){const r=byId('receipts',id);if(r)downloadReceiptPdf(r);return}
  if(a==='receipt-share'){const r=byId('receipts',id);if(r)shareReceipt(r);return}
+ if(a==='advanced-period'){
+  const r=managementRange();
+  openDialog('Elegir período','Informes',
+   '<div class="form-grid">'+
+   selectField('Tipo de período','advancedMode',[['monthYear','Mes / año'],['range','Rango de fechas']],managementPeriod.mode==='range'?'range':'monthYear')+
+   '<label class="field"><span>Mes / año</span><input name="month" type="month" value="'+esc(managementPeriod.month||monthKey())+'"></label>'+
+   '<label class="field"><span>Desde</span><input name="start" type="date" value="'+esc(managementPeriod.start||r.start)+'"></label>'+
+   '<label class="field"><span>Hasta</span><input name="end" type="date" value="'+esc(managementPeriod.end||r.end)+'"></label>'+
+   '<div class="notice field full">Elegí Mes / año para un mes completo, o Rango de fechas para un período personalizado.</div></div>',
+   fd=>{
+    const mode=fd.get('advancedMode');
+    if(mode==='monthYear'){
+      managementPeriod.month=fd.get('month')||monthKey();managementPeriod.mode='monthYear';
+    }else{
+      const a1=fd.get('start'),b1=fd.get('end');if(!a1||!b1){alert('Elegí fecha desde y hasta.');return false}
+      managementPeriod.start=a1;managementPeriod.end=b1;managementPeriod.mode='range';
+    }
+    render();return true;
+   }
+  );return}
  if(a==='apply-management-range'){const a1=$('#managementStart')?.value,b1=$('#managementEnd')?.value;if(!a1||!b1){alert('Elegí fecha desde y hasta.');return}managementPeriod.start=a1;managementPeriod.end=b1;managementPeriod.mode='range';render();return}
  if(a==='export-management-excel'){exportManagementExcel();return}
  if(a==='export-management-pdf'){downloadManagementPdf();return}
