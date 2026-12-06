@@ -80,8 +80,8 @@
   <div id="toast" class="toast"></div>
   <script>
 'use strict';
-const APP_VERSION='0.8.0';
-const DATA_SCHEMA_VERSION=7;
+const APP_VERSION='0.9.0';
+const DATA_SCHEMA_VERSION=8;
 const STORE_KEY='taller_motos_web_v01';
 const MIGRATION_BACKUP_KEY='taller_motos_web_pre_migration_backup';
 const IMPORT_BACKUP_KEY='taller_motos_web_pre_import_backup';
@@ -97,17 +97,19 @@ const DEFAULT_PAYMENT_METHODS=[
  {id:'pm_bank',name:'Banco / cuenta bancaria',type:'bank',active:true}
 ];
 const DEFAULT_TRANSACTION_CATEGORIES=[
- {id:'cat_income_services',name:'Servicios / trabajos',type:'income',active:true},
- {id:'cat_income_products',name:'Venta de productos',type:'income',active:true},
- {id:'cat_income_collections',name:'Cobros',type:'income',active:true},
- {id:'cat_income_other',name:'Otros ingresos',type:'income',active:true},
- {id:'cat_expense_suppliers',name:'Pago a proveedor',type:'expense',active:true},
- {id:'cat_expense_parts',name:'Repuestos e insumos',type:'expense',active:true},
- {id:'cat_expense_workshop',name:'Gastos del taller',type:'expense',active:true},
- {id:'cat_expense_services',name:'Servicios e impuestos',type:'expense',active:true},
- {id:'cat_expense_payroll',name:'Sueldos',type:'expense',active:true},
- {id:'cat_expense_owner',name:'Retiro del titular',type:'expense',active:true},
- {id:'cat_expense_other',name:'Otros egresos',type:'expense',active:true}
+ {id:'cat_income_services',name:'Servicios / trabajos',type:'income',nature:'revenue',active:true},
+ {id:'cat_income_products',name:'Venta de productos',type:'income',nature:'revenue',active:true},
+ {id:'cat_income_collections',name:'Cobros',type:'income',nature:'collection',active:true},
+ {id:'cat_income_other',name:'Otros ingresos',type:'income',nature:'other_income',active:true},
+ {id:'cat_income_financing',name:'Aportes / financiamiento',type:'income',nature:'financing',active:true},
+ {id:'cat_expense_suppliers',name:'Pago a proveedor',type:'expense',nature:'supplier_payment',active:true},
+ {id:'cat_expense_parts',name:'Insumos consumidos / costo directo',type:'expense',nature:'direct_cost',active:true},
+ {id:'cat_expense_workshop',name:'Gastos del taller',type:'expense',nature:'operating_expense',active:true},
+ {id:'cat_expense_services',name:'Servicios e impuestos',type:'expense',nature:'operating_expense',active:true},
+ {id:'cat_expense_payroll',name:'Sueldos',type:'expense',nature:'operating_expense',active:true},
+ {id:'cat_expense_investment',name:'Inversiones / bienes de uso',type:'expense',nature:'investment',active:true},
+ {id:'cat_expense_owner',name:'Retiro del titular',type:'expense',nature:'owner_draw',active:true},
+ {id:'cat_expense_other',name:'Otros egresos',type:'expense',nature:'operating_expense',active:true}
 ];
 const $=s=>document.querySelector(s); const $$=s=>[...document.querySelectorAll(s)];
 const uid=()=>crypto.randomUUID?.()||`${Date.now()}-${Math.random().toString(16).slice(2)}`;
@@ -212,6 +214,37 @@ function migrateData(raw){
  if(v<7){
    if(!Array.isArray(d.settings.transactionCategories)||!d.settings.transactionCategories.length)d.settings.transactionCategories=DEFAULT_TRANSACTION_CATEGORIES.map(x=>({...x}));
    v=7;
+ }
+ if(v<8){
+   const infer=(cat)=>{
+    const name=String(cat?.name||'').toLowerCase();
+    if(cat?.type==='income'){
+      if(/cobro/.test(name))return 'collection';
+      if(/aporte|financ/.test(name))return 'financing';
+      if(/otro/.test(name))return 'other_income';
+      return 'revenue';
+    }
+    if(/pago a proveedor|proveedor/.test(name))return 'supplier_payment';
+    if(/retiro|titular|dueño|dueno/.test(name))return 'owner_draw';
+    if(/invers|bien de uso|maquinaria|equipo/.test(name))return 'investment';
+    if(/repuesto|insumo|costo directo/.test(name))return 'direct_cost';
+    return 'operating_expense';
+   };
+   for(const cat of d.settings.transactionCategories||[])if(!cat.nature)cat.nature=infer(cat);
+   for(const t of d.transactions||[]){
+    if(!t.economicNature){
+      if(t.sourceReceiptId)t.economicNature='collection';
+      else if(t.sourcePurchaseId)t.economicNature='supplier_payment';
+      else{
+       const cat=(d.settings.transactionCategories||[]).find(x=>x.id===t.categoryId||String(x.name).toLowerCase()===String(t.category||'').toLowerCase());
+       if(cat)t.economicNature=cat.nature;
+       else if(t.type==='income')t.economicNature='other_income';
+       else if(/retiro|titular|dueño|dueno/.test(String(t.category)+' '+String(t.description)))t.economicNature='owner_draw';
+       else t.economicNature='operating_expense';
+      }
+    }
+   }
+   v=8;
  }
  d.schemaVersion=v;
  d.version=APP_VERSION;
@@ -927,6 +960,38 @@ function importCategoriesWorkbook(){
    }catch(e){console.error(e);alert('No se pudieron importar las categorías.\n\n'+(e?.message||'Archivo inválido.'))}
  };
  input.click();
+}
+function managementNatureLabel(n){
+ return ({
+  revenue:'Venta / ingreso de gestión',
+  other_income:'Otro ingreso',
+  collection:'Cobranza de venta ya registrada',
+  direct_cost:'Costo directo',
+  operating_expense:'Gasto operativo',
+  investment:'Inversión / bien de uso',
+  supplier_payment:'Pago de deuda / proveedor',
+  owner_draw:'Retiro del titular',
+  financing:'Aporte / financiamiento',
+  neutral:'Neutro / no resultado'
+ })[n]||n||'Sin clasificar';
+}
+function managementNatureOptions(type){
+ return type==='income'
+  ?[['revenue','Venta / ingreso de gestión'],['other_income','Otro ingreso'],['collection','Cobranza de venta ya registrada'],['financing','Aporte / financiamiento'],['neutral','Neutro / no resultado']]
+  :[['direct_cost','Costo directo'],['operating_expense','Gasto operativo'],['investment','Inversión / bien de uso'],['supplier_payment','Pago de deuda / proveedor'],['owner_draw','Retiro del titular'],['financing','Financiamiento'],['neutral','Neutro / no resultado']];
+}
+function transactionNature(t){
+ if(t?.economicNature)return t.economicNature;
+ if(t?.sourceReceiptId)return 'collection';
+ if(t?.sourcePurchaseId)return 'supplier_payment';
+ const cat=(db.settings.transactionCategories||[]).find(x=>x.id===t?.categoryId||String(x.name).toLowerCase()===String(t?.category||'').toLowerCase());
+ if(cat?.nature)return cat.nature;
+ if(t?.type==='income')return 'other_income';
+ if(/retiro|titular|dueño|dueno/i.test(String(t?.category)+' '+String(t?.description)))return 'owner_draw';
+ return 'operating_expense';
+}
+function findCategoryByName(name,type){
+ return (db.settings.transactionCategories||[]).find(x=>x.type===type&&String(x.name).trim().toLowerCase()===String(name||'').trim().toLowerCase());
 }
 function paymentMethodOptions(includeInactive=false){
  const list=(db.settings.paymentMethods||[]).filter(x=>includeInactive||x.active!==false);
