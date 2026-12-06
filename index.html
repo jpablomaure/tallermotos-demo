@@ -74,8 +74,8 @@
   <div id="toast" class="toast"></div>
   <script>
 'use strict';
-const APP_VERSION='0.1.9';
-const DATA_SCHEMA_VERSION=1;
+const APP_VERSION='0.2.0';
+const DATA_SCHEMA_VERSION=2;
 const STORE_KEY='taller_motos_web_v01';
 const MIGRATION_BACKUP_KEY='taller_motos_web_pre_migration_backup';
 const IMPORT_BACKUP_KEY='taller_motos_web_pre_import_backup';
@@ -155,6 +155,11 @@ function migrateData(raw){
    // Esquema base web. Sólo agrega estructura faltante; nunca elimina registros existentes.
    d=ensureDataShape(d);
    v=1;
+ }
+ if(v<2){
+   for(const q of d.quotes||[])if(!Array.isArray(q.items))q.items=[];
+   for(const o of d.workOrders||[])if(!Array.isArray(o.items))o.items=[];
+   v=2;
  }
  d.schemaVersion=v;
  d.version=APP_VERSION;
@@ -530,6 +535,64 @@ function importWorkbook(){
   }
  };
  input.click();
+}
+
+function itemTotal(i){
+ const qty=Math.max(0,num(i.qty||1)),price=Math.max(0,num(i.unitPrice)),disc=Math.min(100,Math.max(0,num(i.discountPct)));
+ return qty*price*(1-disc/100);
+}
+function documentTotal(doc){
+ return Array.isArray(doc?.items)&&doc.items.length?doc.items.reduce((s,i)=>s+itemTotal(i),0):num(doc?.total);
+}
+function itemKindLabel(kind){return kind==='product'?'Producto':kind==='service'?'Servicio':'Libre'}
+function documentItemsHtml(type,doc){
+ const items=Array.isArray(doc?.items)?doc.items:[];
+ if(!items.length)return '<div class="empty">Todavía no hay renglones cargados.</div>';
+ return '<div class="table-wrap"><table><thead><tr><th>Tipo</th><th>Descripción</th><th>Cant.</th><th>Unitario</th><th>Desc.</th><th>Importe</th><th></th></tr></thead><tbody>'+
+ items.map(i=>'<tr><td><span class="badge">'+esc(itemKindLabel(i.kind))+'</span></td><td>'+esc(i.description)+'</td><td>'+num(i.qty||1).toLocaleString('es-AR')+'</td><td>'+money(i.unitPrice)+'</td><td>'+(num(i.discountPct)?num(i.discountPct).toFixed(1)+'%':'—')+'</td><td><strong>'+money(itemTotal(i))+'</strong></td><td><div class="table-actions"><button type="button" class="secondary" data-action="edit-doc-item" data-id="'+type+'|'+doc.id+'|'+i.id+'">Editar</button><button type="button" class="ghost" data-action="remove-doc-item" data-id="'+type+'|'+doc.id+'|'+i.id+'">Quitar</button></div></td></tr>').join('')+
+ '</tbody></table></div>';
+}
+function documentByType(type,id){return type==='quote'?byId('quotes',id):byId('workOrders',id)}
+function catalogOptions(selected){
+ const opts=[['free','Renglón libre']];
+ for(const p of db.products)opts.push(['product|'+p.id,'Producto · '+p.name+' · '+money(p.price)]);
+ for(const s of db.services)opts.push(['service|'+s.id,'Servicio · '+s.name+' · '+money(s.price)]);
+ return opts;
+}
+function openDocumentItem(type,docId,itemId){
+ const doc=documentByType(type,docId);if(!doc)return;
+ if(!Array.isArray(doc.items))doc.items=[];
+ const item=itemId?doc.items.find(x=>x.id===itemId):null;
+ const source=item?.kind==='product'?'product|'+item.refId:item?.kind==='service'?'service|'+item.refId:'free';
+ openDialog(item?'Editar renglón':'Agregar renglón',type==='quote'?'Presupuesto':'Orden de trabajo',
+  '<div class="form-grid">'+
+  selectField('Origen','source',catalogOptions(),source)+
+  field('Cantidad','qty',item?.qty??1,'number','min="0.01" step="0.01"')+
+  '<label class="field full"><span>Descripción</span><textarea id="docItemDescription" name="description" rows="3" required>'+esc(item?.description||'')+'</textarea></label>'+
+  field('Precio unitario','unitPrice',item?.unitPrice??0,'number','min="0" step="0.01"')+
+  field('Descuento %','discountPct',item?.discountPct??0,'number','min="0" max="100" step="0.01"')+
+  '<input type="hidden" name="unitCost" id="docItemUnitCost" value="'+esc(item?.unitCost??0)+'">'+
+  '<div class="notice field full">Podés elegir un producto o servicio existente y después modificar la descripción o el precio sólo para este documento. “Renglón libre” sirve para cualquier trabajo o concepto que no esté cargado en el catálogo.</div></div>',
+  f=>{
+   const raw=String(f.get('source')||'free'),parts=raw.split('|'),kind=parts[0]==='product'?'product':parts[0]==='service'?'service':'free',refId=parts[1]||'';
+   const vals={id:item?.id||uid(),kind,refId,description:f.get('description'),qty:num(f.get('qty'))||1,unitPrice:num(f.get('unitPrice')),discountPct:num(f.get('discountPct')),unitCost:num(f.get('unitCost'))};
+   if(item)Object.assign(item,vals);else doc.items.push(vals);
+   doc.total=documentTotal(doc);
+   save('Renglón guardado.');
+  }
+ );
+ setTimeout(()=>{
+   const sourceEl=$('#dialogForm [name="source"]'),desc=$('#docItemDescription'),price=$('#dialogForm [name="unitPrice"]'),cost=$('#docItemUnitCost');
+   if(!sourceEl)return;
+   sourceEl.onchange=()=>{
+    const parts=String(sourceEl.value||'free').split('|'),kind=parts[0],ref=parts[1];
+    if(kind==='product'){
+      const p=byId('products',ref);if(p){desc.value=p.name||'';price.value=num(p.price);cost.value=num(p.avgCost||p.lastCost)}
+    }else if(kind==='service'){
+      const s=byId('services',ref);if(s){desc.value=s.name||'';price.value=num(s.price);cost.value=num(s.estimatedCost)}
+    }else{desc.value='';price.value=0;cost.value=0;desc.focus()}
+   };
+  },0);
 }
 function nextNo(prefix,list){const n=Math.max(0,...list.map(x=>Number(String(x.number||'').replace(/\D/g,''))||0))+1;return `${prefix}-${String(n).padStart(6,'0')}`}
 
