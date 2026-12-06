@@ -74,7 +74,7 @@
   <div id="toast" class="toast"></div>
   <script>
 'use strict';
-const APP_VERSION='0.7.1';
+const APP_VERSION='0.7.2';
 const DATA_SCHEMA_VERSION=6;
 const STORE_KEY='taller_motos_web_v01';
 const MIGRATION_BACKUP_KEY='taller_motos_web_pre_migration_backup';
@@ -613,6 +613,7 @@ function openDocumentItem(type,docId,itemId){
    if(item)Object.assign(item,vals);else doc.items.push(vals);
    doc.total=documentTotal(doc);
    save('Renglón guardado.');
+   setTimeout(()=>action(type==='quote'?'view-quote':type==='receipt'?'view-receipt':'edit-order',doc.id),0);
   }
  );
  setTimeout(()=>{
@@ -952,7 +953,73 @@ function action(a,id){
   );return}
  if(a==='pay-purchase'){const p=byId('purchases',id);if(p)registerPurchasePayment(p);return}
  if(a==='new-service'||a==='edit-service'){const s=id?byId('services',id):{};openDialog(id?'Editar servicio':'Nuevo servicio','Servicios',`<div class="form-grid">${field('Nombre','name',s.name,'text','required')}${field('Precio','price',s.price??0,'number','step="0.01"')}${field('Costo estimado','estimatedCost',s.estimatedCost??0,'number','step="0.01"')}${field('Intervalo km','intervalKm',s.intervalKm??0,'number')}${field('Intervalo meses','intervalMonths',s.intervalMonths??0,'number')}<label class="field full"><span>Notas</span><textarea name="notes" rows="3">${esc(s.notes||'')}</textarea></label></div>`,f=>{const o={id:id||uid(),name:f.get('name'),price:num(f.get('price')),estimatedCost:num(f.get('estimatedCost')),intervalKm:num(f.get('intervalKm')),intervalMonths:num(f.get('intervalMonths')),notes:f.get('notes')};if(id)Object.assign(s,o);else db.services.push(o);save('Servicio guardado.')});return}
- if(a==='new-order'||a==='edit-order'){const o=id?byId('workOrders',id):{};openDialog(id?'Orden de trabajo':'Nueva orden de trabajo','Taller',`<div class="form-grid">${field('Número','number',o.number||nextNo('OT',db.workOrders),'text','readonly')}${field('Fecha','date',o.date||today(),'date')}${selectField('Cliente','clientId',db.clients.map(c=>[c.id,c.name]),o.clientId)}${selectField('Moto','bikeId',db.bikes.map(b=>[b.id,`${clientName(b.clientId)} · ${bikeName(b.id)}`]),o.bikeId)}${field('Kilometraje','km',o.km??0,'number')}${selectField('Estado','status',[['received','Ingresó'],['diagnosing','Diagnóstico'],['quoted','Presupuestado'],['approved','Autorizado'],['repairing','En reparación'],['ready','Terminado'],['delivered','Entregado'],['cancelled','Cancelado']],o.status||'received')}<label class="field full"><span>Motivo informado</span><textarea name="reportedIssue" rows="3">${esc(o.reportedIssue||'')}</textarea></label><label class="field full"><span>Diagnóstico</span><textarea name="diagnosis" rows="3">${esc(o.diagnosis||'')}</textarea></label><label class="field full"><span>Notas internas</span><textarea name="notes" rows="3">${esc(o.notes||'')}</textarea></label></div>`,f=>{const v={id:id||uid(),number:f.get('number'),date:f.get('date'),clientId:f.get('clientId'),bikeId:f.get('bikeId'),km:num(f.get('km')),reportedIssue:f.get('reportedIssue'),diagnosis:f.get('diagnosis'),status:f.get('status'),items:o.items||[],notes:f.get('notes')};if(id)Object.assign(o,v);else db.workOrders.push(v);const bike=byId('bikes',v.bikeId);if(bike&&v.km>bike.currentKm)bike.currentKm=v.km;save('Orden guardada.')});return}
+ if(a==='new-order'){
+  if(!db.clients.length||!db.bikes.length)return toast('Primero cargá un cliente y una moto.');
+  openDialog('Nueva orden de trabajo','Taller',
+   '<div class="form-grid">'+
+   field('Número','number',nextNo('OT',db.workOrders),'text','readonly')+
+   field('Fecha','date',today(),'date')+
+   selectField('Cliente','clientId',db.clients.map(c=>[c.id,c.name]))+
+   selectField('Moto','bikeId',db.bikes.map(b=>[b.id,clientName(b.clientId)+' · '+bikeName(b.id)]))+
+   field('Kilometraje','km',0,'number')+
+   '<label class="field full"><span>Motivo informado</span><textarea name="reportedIssue" rows="3"></textarea></label>'+
+   '<label class="field full"><span>Diagnóstico</span><textarea name="diagnosis" rows="3"></textarea></label>'+
+   '<label class="field full"><span>Notas internas</span><textarea name="notes" rows="3"></textarea></label></div>',
+   fd=>{
+    const nid=uid(),o={id:nid,number:fd.get('number'),date:fd.get('date'),clientId:fd.get('clientId'),bikeId:fd.get('bikeId'),km:num(fd.get('km')),reportedIssue:fd.get('reportedIssue'),diagnosis:fd.get('diagnosis'),status:'received',items:[],stockApplied:false,notes:fd.get('notes')};
+    db.workOrders.push(o);const bike=byId('bikes',o.bikeId);if(bike&&o.km>bike.currentKm)bike.currentKm=o.km;save('Orden creada.');setTimeout(()=>action('edit-order',nid),0);return true;
+   }
+  );return}
+ if(a==='edit-order'){
+  const o=byId('workOrders',id);if(!o)return;
+  const buttons='<div class="hero-actions">'+
+   '<button type="button" class="secondary" data-action="edit-order-data" data-id="'+o.id+'">Editar datos</button>'+
+   (!o.stockApplied?'<button type="button" data-action="add-doc-item" data-id="order|'+o.id+'">+ Producto / servicio</button>':'')+
+   (!o.stockApplied?'<button type="button" class="secondary" data-action="complete-order" data-id="'+o.id+'">Marcar terminado</button>':'')+
+   (orderConsumesStockStatus(o.status)?'<button type="button" data-action="generate-receipt" data-id="'+o.id+'">Generar comprobante</button>':'')+
+   '</div>';
+  openDialog(o.number,'Orden de trabajo',
+   '<div class="kpi-line"><span>Cliente</span><strong>'+esc(clientName(o.clientId))+'</strong></div>'+
+   '<div class="kpi-line"><span>Moto</span><strong>'+esc(bikeName(o.bikeId))+'</strong></div>'+
+   '<div class="kpi-line"><span>Estado</span>'+statusBadge(o.status)+'</div>'+
+   '<div class="kpi-line"><span>Total</span><strong>'+money(documentTotal(o))+'</strong></div>'+
+   buttons+'<h3 style="margin-top:18px">Renglones</h3>'+documentItemsHtml('order',o),
+   ()=>{},false
+  );return}
+ if(a==='edit-order-data'){
+  const o=byId('workOrders',id);if(!o)return;
+  const opts=o.stockApplied?[['ready','Terminado'],['delivered','Entregado']]:[['received','Ingresó'],['diagnosing','Diagnóstico'],['quoted','Presupuestado'],['approved','Autorizado'],['repairing','En reparación'],['ready','Terminado'],['cancelled','Cancelado']];
+  openDialog('Editar '+o.number,'Orden de trabajo',
+   '<div class="form-grid">'+
+   field('Fecha','date',o.date,'date')+
+   selectField('Cliente','clientId',db.clients.map(c=>[c.id,c.name]),o.clientId)+
+   selectField('Moto','bikeId',db.bikes.map(b=>[b.id,clientName(b.clientId)+' · '+bikeName(b.id)]),o.bikeId)+
+   field('Kilometraje','km',o.km??0,'number')+
+   selectField('Estado','status',opts,o.status)+
+   '<label class="field full"><span>Motivo informado</span><textarea name="reportedIssue" rows="3">'+esc(o.reportedIssue||'')+'</textarea></label>'+
+   '<label class="field full"><span>Diagnóstico / trabajo realizado</span><textarea name="diagnosis" rows="3">'+esc(o.diagnosis||'')+'</textarea></label>'+
+   '<label class="field full"><span>Notas internas</span><textarea name="notes" rows="3">'+esc(o.notes||'')+'</textarea></label></div>',
+   fd=>{
+    const old={...o},target=fd.get('status');
+    if(o.stockApplied&&!orderConsumesStockStatus(target)){alert('La orden ya consumió stock y no puede volver a un estado abierto.');return false}
+    Object.assign(o,{date:fd.get('date'),clientId:fd.get('clientId'),bikeId:fd.get('bikeId'),km:num(fd.get('km')),reportedIssue:fd.get('reportedIssue'),diagnosis:fd.get('diagnosis'),status:target,notes:fd.get('notes')});
+    if(orderConsumesStockStatus(target)&&!o.stockApplied&&!consumeOrderStock(o)){Object.assign(o,old);return false}
+    const bike=byId('bikes',o.bikeId);if(bike&&o.km>bike.currentKm)bike.currentKm=o.km;save('Orden actualizada.');setTimeout(()=>action('edit-order',o.id),0);return true;
+   }
+  );return}
+ if(a==='complete-order'){
+  const o=byId('workOrders',id);if(!o)return;const old=o.status;o.status='ready';
+  if(!consumeOrderStock(o)){o.status=old;return}
+  save('Orden terminada y stock consumido.');setTimeout(()=>action('edit-order',o.id),0);return}
+ if(a==='generate-receipt'){generateReceiptFromOrder(id);return}
+ if(a==='add-doc-item'){const parts=String(id||'').split('|');openDocumentItem(parts[0],parts[1]);return}
+ if(a==='edit-doc-item'){const parts=String(id||'').split('|');openDocumentItem(parts[0],parts[1],parts[2]);return}
+ if(a==='remove-doc-item'){
+  const parts=String(id||'').split('|'),type=parts[0],docId=parts[1],itemId=parts[2],doc=documentByType(type,docId);if(!doc)return;
+  if(documentItemsLocked(type,doc)){alert('Este documento ya está cerrado y no se puede modificar.');return}
+  if(!confirm('¿Quitar este renglón?'))return;
+  doc.items=(doc.items||[]).filter(x=>x.id!==itemId);doc.total=documentTotal(doc);save('Renglón quitado.');
+  setTimeout(()=>action(type==='quote'?'view-quote':type==='receipt'?'view-receipt':'edit-order',docId),0);return}
  if(a==='new-quote'){if(!db.clients.length)return toast('Primero cargá un cliente.');openDialog('Nuevo presupuesto','Presupuestos',`<div class="form-grid">${field('Número','number',nextNo('PR',db.quotes),'text','readonly')}${field('Fecha','date',today(),'date')}${selectField('Cliente','clientId',db.clients.map(c=>[c.id,c.name]))}${selectField('Moto','bikeId',[['','Sin moto'],...db.bikes.map(b=>[b.id,`${clientName(b.clientId)} · ${bikeName(b.id)}`])])}${field('Descripción','description','','text','required')}${field('Total','total',0,'number','step="0.01"')}<label class="field full"><span>Observaciones</span><textarea name="notes" rows="3"></textarea></label></div>`,f=>{db.quotes.push({id:uid(),number:f.get('number'),date:f.get('date'),clientId:f.get('clientId'),bikeId:f.get('bikeId'),description:f.get('description'),items:[],total:num(f.get('total')),notes:f.get('notes'),status:'draft'});save('Presupuesto guardado.')});return}
  if(a==='view-quote'){const q=byId('quotes',id);openDialog(q.number,'Presupuesto',`<div class="kpi-line"><span>Cliente</span><strong>${esc(clientName(q.clientId))}</strong></div><div class="kpi-line"><span>Moto</span><strong>${esc(bikeName(q.bikeId))}</strong></div><div class="kpi-line"><span>Estado</span>${statusBadge(q.status)}</div><div class="kpi-line"><span>Total</span><strong>${money(q.total)}</strong></div><p>${esc(q.description||'')}</p><div class="hero-actions"><button type="button" class="secondary" data-action="quote-pdf" data-id="${q.id}">Generar PDF</button><button type="button" data-action="quote-share" data-id="${q.id}">Compartir</button></div>`,()=>{},false);return}
  if(a==='quote-pdf'){const q=byId('quotes',id);if(q)downloadQuotePdf(q);return}
