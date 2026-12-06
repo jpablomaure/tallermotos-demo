@@ -80,7 +80,7 @@
   <div id="toast" class="toast"></div>
   <script>
 'use strict';
-const APP_VERSION='0.7.8';
+const APP_VERSION='0.7.9';
 const DATA_SCHEMA_VERSION=6;
 const STORE_KEY='taller_motos_web_v01';
 const MIGRATION_BACKUP_KEY='taller_motos_web_pre_migration_backup';
@@ -343,7 +343,7 @@ function refreshBusinessIdentity(){
 function navigate(view){currentView=view;const item=NAV.find(n=>n[0]===view)||NAV[0];$('#viewEyebrow').textContent=item[2];$('#viewTitle').textContent=item[3];$$('[data-nav]').forEach(b=>b.classList.toggle('active',b.dataset.nav===view));render()}
 function showMore(){
  const groups=[
-  ['Ventas y atención',['quotes','receipts','cash']],
+  ['Clientes y ventas',['clients','quotes','receipts','cash']],
   ['Compras y catálogo',['purchases','services']],
   ['Gestión',['reports','reminders','settings']]
  ];
@@ -472,17 +472,19 @@ function downloadQuotePdf(q){
  }catch(e){console.error(e);alert('No se pudo generar el PDF.')}
 }
 function shareQuote(q){
- const msg=formatQuoteMessage(q);
+ const msg=formatQuoteMessage(q),client=byId('clients',q.clientId);
  openDialog('Enviar presupuesto',q.number,
-  '<div class="notice">Se va a adjuntar <strong>'+esc((q.number||'presupuesto')+'.pdf')+'</strong>.</div>'+
+  '<div class="notice">Para enviar <strong>PDF + mensaje juntos</strong>, usá “Compartir PDF + mensaje” y elegí WhatsApp, Gmail u otra app en el menú del teléfono.</div>'+
   '<label class="field full"><span>Mensaje para el cliente</span><textarea id="quoteShareMessage" rows="8">'+esc(msg)+'</textarea><small class="muted">Podés modificar este mensaje sólo para este envío.</small></label>'+
-  '<div class="hero-actions"><button type="button" class="secondary" data-action="copy-quote-message" data-id="'+q.id+'">Copiar texto</button><button type="button" data-action="share-quote-now" data-id="'+q.id+'">Compartir PDF + mensaje</button></div>',
+  '<div class="hero-actions"><button type="button" data-action="share-quote-now" data-id="'+q.id+'">Compartir PDF + mensaje</button>'+
+  (client?.phone?'<button type="button" class="secondary" data-action="whatsapp-quote-text" data-id="'+q.id+'">WhatsApp (texto)</button>':'')+
+  (client?.email?'<button type="button" class="secondary" data-action="email-quote-text" data-id="'+q.id+'">Correo (texto)</button>':'')+
+  '<button type="button" class="ghost" data-action="copy-quote-message" data-id="'+q.id+'">Copiar texto</button></div>',
   ()=>{},false
  );
 }
 async function shareQuoteNow(q,msg){
  try{
-   try{await navigator.clipboard?.writeText(msg)}catch{}
    const blob=quotePdfBlob(q),file=new File([blob],(q.number||'presupuesto')+'.pdf',{type:'application/pdf'});
    if(navigator.share&&(!navigator.canShare||navigator.canShare({files:[file]}))){
      await navigator.share({title:'Presupuesto '+(q.number||''),text:msg,files:[file]});
@@ -492,7 +494,7 @@ async function shareQuoteNow(q,msg){
      await navigator.share({title:'Presupuesto '+(q.number||''),text:msg});
      downloadQuotePdf(q);q.status='sent';save('Mensaje compartido y PDF descargado.');return;
    }
-   downloadQuotePdf(q);toast('PDF descargado y mensaje copiado.');
+   downloadQuotePdf(q);try{await navigator.clipboard?.writeText(msg)}catch{}toast('PDF descargado. El mensaje quedó copiado como respaldo.');
  }catch(e){if(e?.name!=='AbortError'){console.error(e);alert('No se pudo compartir el presupuesto.')}}
 }
 
@@ -1194,6 +1196,8 @@ function action(a,id){
  if(a==='quote-share'){const q=byId('quotes',id);if(q)shareQuote(q);return}
  if(a==='copy-quote-message'){const ta=$('#quoteShareMessage');if(!ta)return;const value=ta.value;Promise.resolve(navigator.clipboard?.writeText(value)).then(()=>toast('Mensaje copiado.')).catch(()=>{ta.select();document.execCommand?.('copy');toast('Mensaje copiado.')});return}
  if(a==='share-quote-now'){const q=byId('quotes',id),ta=$('#quoteShareMessage');if(q&&ta)shareQuoteNow(q,ta.value);return}
+ if(a==='whatsapp-quote-text'){const q=byId('quotes',id),ta=$('#quoteShareMessage');if(!q||!ta)return;const cl=byId('clients',q.clientId),phone=String(cl?.phone||'').replace(/\D/g,'');if(!phone){alert('El cliente no tiene teléfono cargado.');return}window.open('https://wa.me/'+phone+'?text='+encodeURIComponent(ta.value),'_blank');return}
+ if(a==='email-quote-text'){const q=byId('quotes',id),ta=$('#quoteShareMessage');if(!q||!ta)return;const cl=byId('clients',q.clientId),email=String(cl?.email||'').trim();if(!email){alert('El cliente no tiene correo cargado.');return}const subject='Presupuesto '+(q.number||'')+' - '+(db.settings.businessName||'Taller de Motos');window.location.href='mailto:'+encodeURIComponent(email)+'?subject='+encodeURIComponent(subject)+'&body='+encodeURIComponent(ta.value);return}
 
  if(a==='new-receipt'){
   if(!db.clients.length)return toast('Primero cargá un cliente.');
