@@ -277,7 +277,7 @@ function load(){
    return ensureDataShape({version:APP_VERSION,schemaVersion:DATA_SCHEMA_VERSION});
  }
 }
-let db=load(); let currentView='dashboard'; let deferredInstall=null; let scannerStream=null; let scannerTimer=null; let scannerCallback=null;
+let db=load(); let currentView='dashboard'; let deferredInstall=null; let scannerStream=null; let scannerTimer=null; let scannerCallback=null; let managementPeriod={mode:'month',month:monthKey(),start:'',end:''};
 function save(msg){
  if(window.__DATA_LOAD_ERROR){toast('No se guardó: hay un problema con los datos locales.');return}
  localStorage.setItem(STORE_KEY,JSON.stringify(db));
@@ -404,6 +404,8 @@ function bindView(){
  $$('[data-action]').forEach(el=>el.onclick=()=>action(el.dataset.action,el.dataset.id));
  $$('[data-filter]').forEach(el=>el.onclick=()=>{const t=el.dataset.filter; if(t==='low-stock')navigate('products'); else if(t==='open-orders')navigate('orders'); else navigate(t)});
  const search=$('[data-search]'); if(search)search.oninput=()=>filterRows(search.value);
+ $('[data-period-mode]').forEach(el=>el.onclick=()=>{managementPeriod.mode=el.dataset.periodMode;render()});
+ const month=$('#managementMonth');if(month)month.onchange=()=>{managementPeriod.month=month.value||monthKey();managementPeriod.mode='monthYear';render()};
 }
 function filterRows(q){q=q.toLowerCase();$$('[data-rowtext]').forEach(el=>el.classList.toggle('hidden',!el.dataset.rowtext.toLowerCase().includes(q)))}
 
@@ -1125,23 +1127,96 @@ async function shareClientAccount(clientId){
   downloadClientAccountPdf(clientId);await navigator.clipboard?.writeText(text);toast('PDF descargado y mensaje copiado.');
  }catch(e){if(e?.name!=='AbortError'){console.error(e);alert('No se pudo compartir el estado de cuenta.')}}
 }
-function reportSnapshot(){
+function localIsoDate(d){
+ const y=d.getFullYear(),m=String(d.getMonth()+1).padStart(2,'0'),day=String(d.getDate()).padStart(2,'0');
+ return y+'-'+m+'-'+day;
+}
+function managementRange(){
+ const now=new Date(today()+'T12:00:00'),mode=managementPeriod.mode;
+ let start,end;
+ if(mode==='week'){
+  const dow=(now.getDay()+6)%7;start=new Date(now);start.setDate(now.getDate()-dow);end=new Date(start);end.setDate(start.getDate()+6);
+ }else if(mode==='year'){
+  start=new Date(now.getFullYear(),0,1,12);end=new Date(now.getFullYear(),11,31,12);
+ }else if(mode==='monthYear'){
+  const parts=(managementPeriod.month||monthKey()).split('-'),y=Number(parts[0]),m=Number(parts[1])-1;start=new Date(y,m,1,12);end=new Date(y,m+1,0,12);
+ }else if(mode==='range'){
+  const a=managementPeriod.start||today(),b=managementPeriod.end||managementPeriod.start||today();
+  return {start:a<=b?a:b,end:a<=b?b:a};
+ }else{
+  start=new Date(now.getFullYear(),now.getMonth(),1,12);end=new Date(now.getFullYear(),now.getMonth()+1,0,12);
+ }
+ return {start:localIsoDate(start),end:localIsoDate(end)};
+}
+function managementPeriodLabel(){
+ const r=managementRange();
+ if(managementPeriod.mode==='week')return 'Esta semana · '+dateLabel(r.start)+' al '+dateLabel(r.end);
+ if(managementPeriod.mode==='month')return 'Este mes · '+new Intl.DateTimeFormat('es-AR',{month:'long',year:'numeric'}).format(new Date(r.start+'T12:00:00'));
+ if(managementPeriod.mode==='year')return 'Este año · '+r.start.slice(0,4);
+ if(managementPeriod.mode==='monthYear')return new Intl.DateTimeFormat('es-AR',{month:'long',year:'numeric'}).format(new Date(r.start+'T12:00:00'));
+ return dateLabel(r.start)+' al '+dateLabel(r.end);
+}
+function dateInRange(date,range=managementRange()){return !!date&&date>=range.start&&date<=range.end}
+function periodControlsHtml(){
+ const m=managementPeriod.mode;
+ return '<section class="panel"><div class="panel-head"><h3>Período</h3><strong>'+esc(managementPeriodLabel())+'</strong></div>'+
+ '<div class="hero-actions">'+
+ '<button class="'+(m==='week'?'':'secondary')+'" data-period-mode="week">Esta semana</button>'+
+ '<button class="'+(m==='month'?'':'secondary')+'" data-period-mode="month">Este mes</button>'+
+ '<button class="'+(m==='year'?'':'secondary')+'" data-period-mode="year">Este año</button>'+
+ '</div><div class="form-grid" style="margin-top:12px">'+
+ '<label class="field"><span>Mes / año</span><input id="managementMonth" type="month" value="'+esc(managementPeriod.month||monthKey())+'"></label>'+
+ '<label class="field"><span>Desde</span><input id="managementStart" type="date" value="'+esc(managementPeriod.start||managementRange().start)+'"></label>'+
+ '<label class="field"><span>Hasta</span><input id="managementEnd" type="date" value="'+esc(managementPeriod.end||managementRange().end)+'"></label>'+
+ '<div class="field"><span>Rango personalizado</span><button type="button" data-action="apply-management-range">Aplicar rango</button></div>'+
+ '</div></section>';
+}
+function receiptDirectCost(r){
+ return (r.items||[]).reduce((s,i)=>s+(Math.max(0,num(i.qty||1))*Math.max(0,num(i.unitCost))),0);
+}
+function receiptBalanceAsOf(r,endDate){
+ if(!r.issuedAt||!r.date||r.date>endDate)return 0;
+ const paid=(r.payments||[]).filter(p=>!p.date||p.date<=endDate).reduce((s,p)=>s+num(p.amount),0);
+ return Math.max(0,documentTotal(r)-paid);
+}
+function purchaseBalanceAsOf(p,endDate){
+ if(!p.date||p.date>endDate)return 0;
+ const paid=(p.payments||[]).filter(x=>!x.date||x.date<=endDate).reduce((s,x)=>s+num(x.amount),0);
+ return Math.max(0,num(p.total)-paid);
+}
+function reportSnapshot(range=managementRange()){
  const issued=(db.receipts||[]).filter(r=>r.issuedAt);
- const receivable=issued.reduce((s,r)=>s+receiptBalance(r),0);
- const payable=(db.purchases||[]).reduce((s,p)=>s+purchaseBalance(p),0);
- const month=monthKey(),tx=db.transactions.filter(t=>t.date?.startsWith(month));
+ const periodReceipts=issued.filter(r=>dateInRange(r.date,range));
+ const tx=(db.transactions||[]).filter(t=>dateInRange(t.date,range));
+ const revenueDocs=periodReceipts.reduce((s,r)=>s+documentTotal(r),0);
+ const revenueManual=tx.filter(t=>t.type==='income'&&transactionNature(t)==='revenue'&&!t.sourceReceiptId).reduce((s,t)=>s+num(t.amount),0);
+ const otherIncome=tx.filter(t=>t.type==='income'&&transactionNature(t)==='other_income').reduce((s,t)=>s+num(t.amount),0);
+ const itemDirectCost=periodReceipts.reduce((s,r)=>s+receiptDirectCost(r),0);
+ const manualDirectCost=tx.filter(t=>t.type==='expense'&&transactionNature(t)==='direct_cost').reduce((s,t)=>s+num(t.amount),0);
+ const directCost=itemDirectCost+manualDirectCost;
+ const revenue=revenueDocs+revenueManual;
+ const grossProfit=revenue-directCost;
+ const operatingExpenses=tx.filter(t=>t.type==='expense'&&transactionNature(t)==='operating_expense').reduce((s,t)=>s+num(t.amount),0);
+ const result=grossProfit+otherIncome-operatingExpenses;
  const cashIn=tx.filter(t=>t.type==='income').reduce((s,t)=>s+num(t.amount),0);
  const cashOut=tx.filter(t=>t.type==='expense').reduce((s,t)=>s+num(t.amount),0);
- const withdrawals=tx.filter(t=>t.type==='expense'&&/retiro|sueldo.*titular|dueño|dueno/i.test(String(t.category)+' '+String(t.description))).reduce((s,t)=>s+num(t.amount),0);
- const billedMonth=issued.filter(r=>r.date?.startsWith(month)).reduce((s,r)=>s+documentTotal(r),0);
- const purchasesMonth=(db.purchases||[]).filter(p=>p.date?.startsWith(month)).reduce((s,p)=>s+num(p.total),0);
+ const ownerDraw=tx.filter(t=>transactionNature(t)==='owner_draw').reduce((s,t)=>s+num(t.amount),0);
+ const investments=tx.filter(t=>transactionNature(t)==='investment').reduce((s,t)=>s+num(t.amount),0);
+ const inventoryPurchases=(db.purchases||[]).filter(p=>dateInRange(p.date,range)).reduce((s,p)=>s+num(p.total),0);
+ const receivable=issued.reduce((s,r)=>s+receiptBalanceAsOf(r,range.end),0);
+ const payable=(db.purchases||[]).reduce((s,p)=>s+purchaseBalanceAsOf(p,range.end),0);
+ const stockValue=db.products.reduce((s,p)=>s+num(p.stock)*num(p.avgCost||p.lastCost),0);
+ const committedValue=db.products.reduce((s,p)=>s+productCommitted(p.id)*num(p.avgCost||p.lastCost),0);
  const lapsed=clientVisitStats().filter(x=>x.overdue);
- const topClients=topCounts(db.workOrders.filter(o=>o.status!=='cancelled'),o=>o.clientId,id=>clientName(id));
- const topBikes=topCounts(db.workOrders.filter(o=>o.status!=='cancelled'),o=>o.bikeId,id=>bikeName(id));
- const serviceRows=[];
- for(const o of db.workOrders)for(const i of o.items||[])if(i.kind==='service')serviceRows.push(i);
+ const periodOrders=db.workOrders.filter(o=>o.status!=='cancelled'&&dateInRange(o.date,range));
+ const topClients=topCounts(periodOrders,o=>o.clientId,id=>clientName(id));
+ const topBikes=topCounts(periodOrders,o=>o.bikeId,id=>bikeName(id));
+ const serviceRows=[];for(const o of periodOrders)for(const i of o.items||[])if(i.kind==='service')serviceRows.push(i);
  const topServices=topCounts(serviceRows,i=>i.description,k=>k);
- return {receivable,payable,cashIn,cashOut,withdrawals,billedMonth,purchasesMonth,lapsed,topClients,topBikes,topServices};
+ const openOrders=db.workOrders.filter(o=>!['delivered','cancelled'].includes(o.status)).length;
+ const grossMarginPct=revenue?grossProfit/revenue*100:0;
+ const netMarginPct=revenue?result/revenue*100:0;
+ return {range,periodReceipts,tx,revenueDocs,revenueManual,revenue,otherIncome,itemDirectCost,manualDirectCost,directCost,grossProfit,grossMarginPct,operatingExpenses,result,netMarginPct,cashIn,cashOut,cashNet:cashIn-cashOut,ownerDraw,investments,inventoryPurchases,receivable,payable,stockValue,committedValue,lapsed,topClients,topBikes,topServices,openOrders};
 }
 function rankingHtml(title,rows){
  return '<section class="panel"><div class="panel-head"><h3>'+esc(title)+'</h3></div>'+
