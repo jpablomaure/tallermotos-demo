@@ -68,10 +68,12 @@
   <div id="toast" class="toast"></div>
   <script>
 'use strict';
-const APP_VERSION='0.1.2';
+const APP_VERSION='0.1.3';
 const DATA_SCHEMA_VERSION=1;
 const STORE_KEY='taller_motos_web_v01';
 const MIGRATION_BACKUP_KEY='taller_motos_web_pre_migration_backup';
+const IMPORT_BACKUP_KEY='taller_motos_web_pre_import_backup';
+const TRANSFER_META_KEY='taller_motos_web_transfer_meta';
 const $=s=>document.querySelector(s); const $$=s=>[...document.querySelectorAll(s)];
 const uid=()=>crypto.randomUUID?.()||`${Date.now()}-${Math.random().toString(16).slice(2)}`;
 const today=()=>new Date().toISOString().slice(0,10);
@@ -158,6 +160,56 @@ function save(msg){
  if(msg)toast(msg);
  render();
 }
+function transferMeta(){try{return JSON.parse(localStorage.getItem(TRANSFER_META_KEY)||'{}')}catch{return {}}}
+function setTransferMeta(patch){localStorage.setItem(TRANSFER_META_KEY,JSON.stringify({...transferMeta(),...patch}))}
+function localDateTime(iso){if(!iso)return '—';try{return new Intl.DateTimeFormat('es-AR',{dateStyle:'short',timeStyle:'short'}).format(new Date(iso))}catch{return iso}}
+function transferInfoHtml(){
+ const m=transferMeta();
+ const origin=m.lastImportedAt?'Archivo importado':'Datos creados en este equipo';
+ return `<div class="kpi-line"><span>Origen de esta copia</span><strong>${origin}</strong></div>
+ <div class="kpi-line"><span>Archivo de origen</span><strong>${m.sourceExportedAt?localDateTime(m.sourceExportedAt):'—'}</strong></div>
+ <div class="kpi-line"><span>Importado en este equipo</span><strong>${m.lastImportedAt?localDateTime(m.lastImportedAt):'—'}</strong></div>
+ <div class="kpi-line"><span>Último archivo generado aquí</span><strong>${m.lastExportedAt?localDateTime(m.lastExportedAt):'—'}</strong></div>`;
+}
+function exportDataFile(){
+ const exportedAt=new Date().toISOString();
+ const snapshotId=uid();
+ const bundle={format:'taller-motos-transfer-v1',snapshotId,exportedAt,appVersion:APP_VERSION,schemaVersion:DATA_SCHEMA_VERSION,data:db};
+ const blob=new Blob([JSON.stringify(bundle,null,2)],{type:'application/json'});
+ const u=URL.createObjectURL(blob),x=document.createElement('a');
+ const stamp=exportedAt.slice(0,16).replace('T','_').replace(':','-');
+ x.href=u;x.download=`taller-motos-datos-${stamp}.json`;x.click();URL.revokeObjectURL(u);
+ setTransferMeta({lastExportedAt:exportedAt,lastExportedSnapshotId:snapshotId});
+ toast('Archivo de datos generado.');
+ render();
+}
+function importDataFile(){
+ const input=document.createElement('input');
+ input.type='file';input.accept='.json,application/json';
+ input.onchange=async()=>{
+   const file=input.files?.[0];if(!file)return;
+   try{
+     const parsed=JSON.parse(await file.text());
+     const incoming=parsed?.format==='taller-motos-transfer-v1'?parsed.data:parsed;
+     if(!incoming||typeof incoming!=='object'||!Array.isArray(incoming.clients))throw new Error('Formato no reconocido');
+     const migrated=migrateData(incoming);
+     const counts=`${migrated.clients.length} clientes, ${migrated.bikes.length} motos, ${migrated.products.length} artículos y ${migrated.workOrders.length} órdenes`;
+     const sourceDate=parsed?.exportedAt?localDateTime(parsed.exportedAt):'sin fecha informada';
+     if(!confirm(`Vas a reemplazar los datos locales de ESTE equipo con el archivo seleccionado.\n\nArchivo: ${sourceDate}\nContenido: ${counts}\n\nLa app guardará automáticamente una copia de los datos actuales antes de importar. ¿Continuar?`))return;
+     const current=localStorage.getItem(STORE_KEY);
+     if(current)localStorage.setItem(IMPORT_BACKUP_KEY,current);
+     db=migrated;
+     localStorage.setItem(STORE_KEY,JSON.stringify(db));
+     setTransferMeta({lastImportedAt:new Date().toISOString(),sourceExportedAt:parsed?.exportedAt||null,sourceSnapshotId:parsed?.snapshotId||null,sourceFileName:file.name});
+     toast('Datos importados correctamente.');
+     render();
+   }catch(e){
+     console.error(e);
+     alert('No se pudo importar el archivo. No se modificaron los datos de este equipo.');
+   }
+ };
+ input.click();
+}
 function byId(list,id){return db[list]?.find(x=>x.id===id)}
 function clientName(id){return byId('clients',id)?.name||'—'}
 function bikeName(id){const b=byId('bikes',id);return b?`${b.brand} ${b.model}${b.plate?` · ${b.plate}`:''}`:'—'}
@@ -202,7 +254,7 @@ const views={
  quotes(){return `<div class="hero-row"><div><h2>Presupuestos</h2><p class="muted small">Preparados para vincularse con órdenes de trabajo y aceptación online.</p></div><button data-action="new-quote">+ Presupuesto</button></div>${db.quotes.length?`<div class="cards">${db.quotes.map(q=>`<article class="card"><h3>${esc(q.number)}</h3><p>${esc(clientName(q.clientId))} · ${esc(bikeName(q.bikeId))}</p><p>${statusBadge(q.status)}</p><div class="card-footer"><span class="money">${money(q.total)}</span><button class="secondary" data-action="view-quote" data-id="${q.id}">Abrir</button></div></article>`).join('')}</div>`:'<section class="panel"><div class="empty">Todavía no hay presupuestos. En la próxima iteración el presupuesto podrá generarse desde una OT y enviarse como PDF o enlace de aceptación.</div></section>'}`},
  cash(){const m=monthKey();const tx=db.transactions.filter(t=>t.date?.startsWith(m));const inc=tx.filter(t=>t.type==='income').reduce((s,t)=>s+num(t.amount),0),exp=tx.filter(t=>t.type==='expense').reduce((s,t)=>s+num(t.amount),0);return `<div class="hero-row"><div><h2>Caja y resultado</h2><p class="muted small">Movimientos de efectivo, banco, Mercado Pago y otros medios.</p></div><button data-action="new-transaction">+ Movimiento</button></div><div class="metrics"><div class="metric"><span>Ingresos</span><strong>${money(inc)}</strong></div><div class="metric"><span>Gastos</span><strong>${money(exp)}</strong></div><div class="metric primary"><span>Resultado</span><strong>${money(inc-exp)}</strong></div></div><section class="panel">${txTable(db.transactions.slice().sort((a,b)=>b.date.localeCompare(a.date)))}</section>`},
  reminders(){const due=db.serviceRecords.filter(r=>!r.closed).sort((a,b)=>(a.nextDate||'9999').localeCompare(b.nextDate||'9999'));return `<div class="hero-row"><div><h2>Avisos de mantenimiento</h2><p class="muted small">Por fecha y kilometraje, lo que ocurra primero.</p></div></div><div class="cards">${due.map(r=>`<article class="card"><h3>${esc(r.description)}</h3><p>${esc(clientName(r.clientId))} · ${esc(bikeName(r.bikeId))}</p><p>Próxima fecha: <strong>${dateLabel(r.nextDate)||'—'}</strong><br>Próximos km: <strong>${r.nextKm?Number(r.nextKm).toLocaleString('es-AR')+' km':'—'}</strong></p><div class="card-footer"><span class="badge warn">Pendiente</span><button data-action="whatsapp-reminder" data-id="${r.id}">WhatsApp</button></div></article>`).join('')||'<div class="empty">No hay avisos pendientes.</div>'}</div>`},
- settings(){return `<div class="hero-row"><div><h2>Configuración</h2><p class="muted small">Esta versión usa datos locales solamente para probar la interfaz. La versión alojada reemplazará esto por API + MySQL.</p></div></div><div class="grid-2"><section class="panel"><div class="panel-head"><h3>Aplicación</h3></div><div class="kpi-line"><span>Versión</span><strong>${APP_VERSION}</strong></div><div class="kpi-line"><span>Esquema de datos</span><strong>${DATA_SCHEMA_VERSION}</strong></div><div class="kpi-line"><span>Destino</span><strong>taller.mymcontable.com.ar</strong></div><div class="kpi-line"><span>Modo</span><span class="badge warn">Demo local</span></div></section><section class="panel"><div class="panel-head"><h3>Respaldo de esta demo</h3></div><p class="small muted">Sirve sólo mientras probamos. En producción los datos vivirán en MySQL.</p><div class="hero-actions"><button data-action="export-json">Exportar JSON</button><button class="secondary" data-action="reset-demo">Restablecer demo</button></div></section></div><section class="panel"><div class="panel-head"><h3>Arquitectura prevista</h3></div><p class="small">PWA instalable + API web + MySQL/MariaDB + almacenamiento de fotos/documentos + usuarios y permisos. La capa de datos de esta interfaz está aislada para sustituir el almacenamiento local por la API sin rehacer las pantallas.</p></section>`}
+ settings(){return `<div class="hero-row"><div><h2>Configuración</h2><p class="muted small">Durante esta etapa los datos quedan en cada equipo. Podés pasar la copia completa entre teléfono y PC mediante un archivo.</p></div></div><div class="grid-2"><section class="panel"><div class="panel-head"><h3>Aplicación</h3></div><div class="kpi-line"><span>Versión</span><strong>${APP_VERSION}</strong></div><div class="kpi-line"><span>Esquema de datos</span><strong>${DATA_SCHEMA_VERSION}</strong></div><div class="kpi-line"><span>Destino</span><strong>taller.mymcontable.com.ar</strong></div><div class="kpi-line"><span>Modo</span><span class="badge warn">Datos locales</span></div></section><section class="panel"><div class="panel-head"><h3>Pasar datos a otro equipo</h3></div><p class="small muted">Exportá la copia completa, enviala por WhatsApp y en el otro equipo elegí Importar datos. Antes de importar, se guarda automáticamente la copia local anterior.</p><div class="hero-actions"><button data-action="export-data">Exportar datos</button><button class="secondary" data-action="import-data">Importar datos</button></div></section></div><section class="panel"><div class="panel-head"><h3>Control de esta copia</h3></div>${transferInfoHtml()}</section><section class="panel"><div class="panel-head"><h3>Herramientas</h3></div><div class="hero-actions"><button class="secondary" data-action="reset-demo">Restablecer demo</button></div></section>`}
 };
 
 function txTable(rows){return `<div class="table-wrap"><table><thead><tr><th>Fecha</th><th>Tipo</th><th>Categoría</th><th>Descripción</th><th>Medio</th><th>Importe</th></tr></thead><tbody>${rows.map(t=>`<tr><td>${dateLabel(t.date)}</td><td><span class="badge ${t.type==='income'?'ok':'danger'}">${t.type==='income'?'Ingreso':'Gasto'}</span></td><td>${esc(t.category)}</td><td>${esc(t.description)}</td><td>${esc(t.method||'—')}</td><td class="money ${t.type==='income'?'positive':'negative'}">${t.type==='income'?'+':'−'} ${money(t.amount)}</td></tr>`).join('')||'<tr><td colspan="6" class="empty">Sin movimientos</td></tr>'}</tbody></table></div>`}
@@ -226,7 +278,8 @@ function action(a,id){
  if(a==='view-quote'){const q=byId('quotes',id);openDialog(q.number,'Presupuesto',`<div class="kpi-line"><span>Cliente</span><strong>${esc(clientName(q.clientId))}</strong></div><div class="kpi-line"><span>Moto</span><strong>${esc(bikeName(q.bikeId))}</strong></div><div class="kpi-line"><span>Estado</span>${statusBadge(q.status)}</div><div class="kpi-line"><span>Total</span><strong>${money(q.total)}</strong></div><p>${esc(q.description||'')}</p>`,()=>{},false);return}
  if(a==='new-transaction'){openDialog('Nuevo movimiento','Caja',`<div class="form-grid">${field('Fecha','date',today(),'date')}${selectField('Tipo','type',[['income','Ingreso'],['expense','Gasto']])}${field('Categoría','category','','text','required')}${field('Descripción','description','','text','required')}${field('Importe','amount','','number','min="0.01" step="0.01"')}${selectField('Medio','method',[['Efectivo','Efectivo'],['Banco','Banco'],['Mercado Pago','Mercado Pago'],['Tarjeta','Tarjeta'],['Otros','Otros']])}${field('Referencia','reference')}</div>`,f=>{db.transactions.push({id:uid(),date:f.get('date'),type:f.get('type'),category:f.get('category'),description:f.get('description'),amount:num(f.get('amount')),method:f.get('method'),reference:f.get('reference')});save('Movimiento registrado.')});return}
  if(a==='whatsapp-reminder'){const r=byId('serviceRecords',id),c=byId('clients',r.clientId),b=byId('bikes',r.bikeId);const text=`Hola ${c?.name?.split(' ')[0]||''}. Te escribimos de ${db.settings.businessName} para recordarte el servicio ${r.description} de tu ${b?`${b.brand} ${b.model}`:'moto'}. Próximo: ${r.nextDate?dateLabel(r.nextDate):''}${r.nextKm?` / ${Number(r.nextKm).toLocaleString('es-AR')} km`:''}. Cuando quieras coordinamos un turno.`;window.open(`https://wa.me/${String(c?.phone||'').replace(/\D/g,'')}?text=${encodeURIComponent(text)}`,'_blank');return}
- if(a==='export-json'){const blob=new Blob([JSON.stringify(db,null,2)],{type:'application/json'}),u=URL.createObjectURL(blob),x=document.createElement('a');x.href=u;x.download=`taller-motos-demo-${today()}.json`;x.click();URL.revokeObjectURL(u);return}
+ if(a==='export-data'){exportDataFile();return}
+ if(a==='import-data'){importDataFile();return}
  if(a==='reset-demo'){if(confirm('¿Restablecer todos los datos de esta demo?')){db=seed();save('Demo restablecida.')}return}
 }
 
