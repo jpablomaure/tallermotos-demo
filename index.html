@@ -80,7 +80,7 @@
   <div id="toast" class="toast"></div>
   <script>
 'use strict';
-const APP_VERSION='0.11.0';
+const APP_VERSION='0.11.1';
 const DATA_SCHEMA_VERSION=9;
 const STORE_KEY='taller_motos_web_v01';
 const MIGRATION_BACKUP_KEY='taller_motos_web_pre_migration_backup';
@@ -527,8 +527,8 @@ function openDialog(title,eyebrow,body,onSave,showSave=true,saveLabel='Guardar')
      if(dlg.open){dlg.dataset.saving='';saveBtn.disabled=false;saveBtn.textContent=saveBtn.dataset.label||saveLabel}
    }
  };
- $('#dialogBody [data-action]').forEach(el=>el.onclick=()=>action(el.dataset.action,el.dataset.id));
- $('#dialogBody .template-token').forEach(el=>el.onclick=()=>insertTemplateToken(el.dataset.token));
+ $$('#dialogBody [data-action]').forEach(el=>el.onclick=()=>action(el.dataset.action,el.dataset.id));
+ $$('#dialogBody .template-token').forEach(el=>el.onclick=()=>insertTemplateToken(el.dataset.token));
  if(!dlg.open)dlg.showModal();
 }
 $('#dialogClose').onclick=$('#dialogCancel').onclick=()=>{const d=$('#formDialog');d.dataset.saving='';const b=$('#dialogSave');b.disabled=false;b.textContent=b.dataset.label||'Guardar';d.close()};
@@ -783,7 +783,18 @@ function documentItemsHtml(type,doc){
  '</tbody></table></div>';
 }
 function documentByType(type,id){return type==='quote'?byId('quotes',id):type==='receipt'?byId('receipts',id):byId('workOrders',id)}
-function documentItemsLocked(type,doc){return type==='receipt'?!!doc?.issuedAt:type==='order'?!!doc?.stockApplied:false}
+function documentItemsLocked(type,doc){
+ if(type==='receipt')return !!doc?.issuedAt;
+ if(type==='order')return !!doc?.stockApplied||!!receiptForOrder(doc?.id);
+ return false;
+}
+function orderLinkedReceipt(o){return o?receiptForOrder(o.id):null}
+function orderCommercialLocked(o){return !!orderLinkedReceipt(o)}
+function orderLockMessage(o){
+ const r=orderLinkedReceipt(o);if(!r)return '';
+ const paid=receiptPaid(r),total=documentTotal(r);
+ return 'OT cerrada por '+r.number+(r.issuedAt?' emitido':' en borrador')+(paid>0?' · cobrado '+money(paid)+' de '+money(total):'')+'.';
+}
 function catalogOptions(selected){
  const opts=[['free','Renglón libre']];
  for(const p of db.products)opts.push(['product|'+p.id,'Producto · '+p.name+' · '+money(p.price)]);
@@ -792,7 +803,7 @@ function catalogOptions(selected){
 }
 function openDocumentItem(type,docId,itemId){
  const doc=documentByType(type,docId);if(!doc)return;
- if(documentItemsLocked(type,doc)){alert(type==='receipt'?'El comprobante ya fue emitido y no se puede modificar.':'La orden ya consumió stock y sus renglones quedaron cerrados.');return}
+ if(documentItemsLocked(type,doc)){alert(type==='receipt'?'El comprobante ya fue emitido y no se puede modificar.':(receiptForOrder(doc?.id)?orderLockMessage(doc)+' Sus renglones ya no se pueden modificar.':'La orden ya consumió stock y sus renglones quedaron cerrados.'));return}
  if(!Array.isArray(doc.items))doc.items=[];
  const item=itemId?doc.items.find(x=>x.id===itemId):null;
  const source=item?.kind==='product'?'product|'+item.refId:item?.kind==='service'?'service|'+item.refId:'free';
@@ -1825,6 +1836,16 @@ function action(a,id){
  if(a==='new-service'||a==='edit-service'){const s=id?byId('services',id):{};openDialog(id?'Editar servicio':'Nuevo servicio','Servicios',`<div class="form-grid">${field('Nombre','name',s.name,'text','required')}${field('Precio','price',s.price??0,'number','step="0.01"')}${field('Costo estimado','estimatedCost',s.estimatedCost??0,'number','step="0.01"')}${field('Intervalo km','intervalKm',s.intervalKm??0,'number')}${field('Intervalo meses','intervalMonths',s.intervalMonths??0,'number')}<label class="field full"><span>Notas</span><textarea name="notes" rows="3">${esc(s.notes||'')}</textarea></label></div>`,f=>{const o={id:id||uid(),name:f.get('name'),price:num(f.get('price')),estimatedCost:num(f.get('estimatedCost')),intervalKm:num(f.get('intervalKm')),intervalMonths:num(f.get('intervalMonths')),notes:f.get('notes')};if(id)Object.assign(s,o);else db.services.push(o);save('Servicio guardado.')});return}
  if(a==='quick-order-status'){
   const o=byId('workOrders',id);if(!o)return;
+  const linked=orderLinkedReceipt(o);
+  if(linked){
+    if(o.status==='delivered'){toast(orderLockMessage(o)+' Ya está entregada.');return}
+    if(o.status!=='ready'){alert(orderLockMessage(o)+' La orden está cerrada y sólo puede pasar de Terminado a Entregado.');return}
+    openDialog('Marcar como entregado',o.number,
+      '<div class="notice">'+esc(orderLockMessage(o))+' No se modificarán importes, renglones, stock ni el comprobante.</div>',
+      ()=>{o.status='delivered';save('Orden marcada como entregada.');return true},
+      true,'Confirmar entrega'
+    );return;
+  }
   openDialog('Cambiar estado',o.number,
    '<div class="form-grid">'+selectField('Nuevo estado','status',orderStatusOptions(o),o.status)+
    '<div class="notice field full">Cancelar cierra sin modificar la orden. El cambio se aplica recién al confirmar.</div></div>',
@@ -1835,6 +1856,14 @@ function action(a,id){
     if(orderConsumesStockStatus(target)&&!o.stockApplied&&!consumeOrderStock(o)){o.status=old;return false}
     save('Estado de '+o.number+' actualizado.');return true;
    },true,'Confirmar cambio'
+  );return}
+ if(a==='mark-order-delivered'){
+  const o=byId('workOrders',id);if(!o)return;
+  const r=orderLinkedReceipt(o);if(!r){toast('La orden no tiene comprobante vinculado.');return}
+  if(o.status==='delivered'){toast('La orden ya está entregada.');return}
+  openDialog('Marcar como entregado',o.number,
+   '<div class="notice">'+esc(orderLockMessage(o))+' Esta acción sólo cambia el estado operativo a Entregado.</div>',
+   ()=>{o.status='delivered';save('Orden marcada como entregada.');return true},true,'Confirmar entrega'
   );return}
  if(a==='collect-order'){collectFromOrder(id);return}
  if(a==='new-order'){
@@ -1874,22 +1903,27 @@ function action(a,id){
   );return}
  if(a==='edit-order'){
   const o=byId('workOrders',id);if(!o)return;
+  const linked=orderLinkedReceipt(o),locked=!!linked;
   const buttons='<div class="hero-actions">'+
-   '<button type="button" class="secondary" data-action="edit-order-data" data-id="'+o.id+'">Editar datos</button>'+
-   (!o.stockApplied?'<button type="button" data-action="add-doc-item" data-id="order|'+o.id+'">+ Producto / servicio</button>':'')+
-   (!o.stockApplied?'<button type="button" class="secondary" data-action="complete-order" data-id="'+o.id+'">Marcar terminado</button>':'')+
-   (orderConsumesStockStatus(o.status)?'<button type="button" data-action="generate-receipt" data-id="'+o.id+'">Generar comprobante</button>':'')+
+   (!locked?'<button type="button" class="secondary" data-action="edit-order-data" data-id="'+o.id+'">Editar datos</button>':'')+
+   (!locked&&!o.stockApplied?'<button type="button" data-action="add-doc-item" data-id="order|'+o.id+'">+ Producto / servicio</button>':'')+
+   (!locked&&!o.stockApplied?'<button type="button" class="secondary" data-action="complete-order" data-id="'+o.id+'">Marcar terminado</button>':'')+
+   (!locked&&orderConsumesStockStatus(o.status)?'<button type="button" data-action="generate-receipt" data-id="'+o.id+'">Generar comprobante</button>':'')+
+   (linked?'<button type="button" class="secondary" data-action="view-receipt" data-id="'+linked.id+'">Ver '+esc(linked.number)+'</button>':'')+
+   (locked&&o.status==='ready'?'<button type="button" data-action="mark-order-delivered" data-id="'+o.id+'">Marcar entregado</button>':'')+
    '</div>';
   openDialog(o.number,'Orden de trabajo',
    '<div class="kpi-line"><span>Cliente</span><strong>'+esc(clientName(o.clientId))+'</strong></div>'+
    '<div class="kpi-line"><span>Moto</span><strong>'+esc(bikeName(o.bikeId))+'</strong></div>'+
    '<div class="kpi-line"><span>Estado</span>'+statusBadge(o.status)+'</div>'+
    '<div class="kpi-line"><span>Total</span><strong>'+money(documentTotal(o))+'</strong></div>'+
+   (locked?'<div class="notice">'+esc(orderLockMessage(o))+' El contenido comercial de esta orden ya no se puede modificar. Sólo puede marcarse como Entregado.</div>':'')+
    buttons+'<h3 style="margin-top:18px">Renglones</h3>'+documentItemsHtml('order',o),
    ()=>{},false
   );return}
  if(a==='edit-order-data'){
   const o=byId('workOrders',id);if(!o)return;
+  if(orderCommercialLocked(o)){alert(orderLockMessage(o)+' La orden ya no puede editarse.');return}
   const opts=orderStatusOptions(o);
   openDialog('Editar '+o.number,'Orden de trabajo',
    '<div class="form-grid">'+
@@ -1910,7 +1944,9 @@ function action(a,id){
    },true,'Guardar cambios'
   );return}
  if(a==='complete-order'){
-  const o=byId('workOrders',id);if(!o)return;const old=o.status;o.status='ready';
+  const o=byId('workOrders',id);if(!o)return;
+  if(orderCommercialLocked(o)){alert(orderLockMessage(o)+' La orden ya no puede modificarse.');return}
+  const old=o.status;o.status='ready';
   if(!consumeOrderStock(o)){o.status=old;return}
   save('Orden terminada y stock consumido.');setTimeout(()=>action('edit-order',o.id),0);return}
  if(a==='generate-receipt'){generateReceiptFromOrder(id);return}
