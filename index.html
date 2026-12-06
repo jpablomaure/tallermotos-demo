@@ -80,7 +80,7 @@
   <div id="toast" class="toast"></div>
   <script>
 'use strict';
-const APP_VERSION='0.7.7';
+const APP_VERSION='0.7.8';
 const DATA_SCHEMA_VERSION=6;
 const STORE_KEY='taller_motos_web_v01';
 const MIGRATION_BACKUP_KEY='taller_motos_web_pre_migration_backup';
@@ -136,7 +136,7 @@ async function applyAvailableUpdate(){
 const NAV=[
   ['dashboard','⌂','Panel','Resumen'],['orders','🔧','Trabajos','Órdenes de trabajo'],['clients','👤','Clientes','Clientes y motos'],['products','▦','Artículos','Repuestos y stock'],['purchases','🛒','Compras','Proveedores y compras'],['services','🧰','Servicios','Servicios y mantenimientos'],['quotes','🧾','Presupuestos','Presupuestos'],['receipts','📄','Comprobantes','Comprobantes no fiscales'],['cash','💵','Caja','Ingresos y gastos'],['reports','📊','Informes','Gestión e informes'],['reminders','🔔','Avisos','Próximos servicios'],['settings','⚙','Config.','Aplicación']
 ];
-const MOBILE=['dashboard','orders','products','cash','more'];
+const MOBILE=['dashboard','orders','clients','products','more'];
 
 function seed(){
  const c1=uid(),b1=uid(),s1=uid(),p1=uid(),p2=uid(),sup1=uid(),wo1=uid();
@@ -341,7 +341,14 @@ function refreshBusinessIdentity(){
  apply('topbarBusinessMark','topbar-business-logo','topbar-business-fallback');
 }
 function navigate(view){currentView=view;const item=NAV.find(n=>n[0]===view)||NAV[0];$('#viewEyebrow').textContent=item[2];$('#viewTitle').textContent=item[3];$$('[data-nav]').forEach(b=>b.classList.toggle('active',b.dataset.nav===view));render()}
-function showMore(){openDialog('Más opciones','Navegación',`<div class="cards">${NAV.filter(n=>!['dashboard','orders','products','cash'].includes(n[0])).map(n=>`<button type="button" class="secondary" data-nav="${n[0]}">${n[1]} ${n[2]}</button>`).join('')}</div>`,()=>{} ,false)}
+function showMore(){
+ const groups=[
+  ['Ventas y atención',['quotes','receipts','cash']],
+  ['Compras y catálogo',['purchases','services']],
+  ['Gestión',['reports','reminders','settings']]
+ ];
+ openDialog('Más','Navegación',groups.map(g=>'<section style="margin-bottom:14px"><h3 style="margin:0 0 8px">'+g[0]+'</h3><div class="cards">'+g[1].map(key=>{const n=NAV.find(x=>x[0]===key);return n?'<button type="button" class="secondary" data-nav="'+n[0]+'">'+n[1]+' '+n[2]+'</button>':''}).join('')+'</div></section>').join(''),()=>{},false);
+}
 function render(){refreshBusinessIdentity();const fn=views[currentView]||views.dashboard;$('#content').innerHTML=fn();bindView()}
 function bindView(){
  $$('[data-action]').forEach(el=>el.onclick=()=>action(el.dataset.action,el.dataset.id));
@@ -373,7 +380,7 @@ quotes(){return `<div class="hero-row"><div><h2>Presupuestos</h2><p class="muted
 cash(){const m=monthKey();const tx=db.transactions.filter(t=>t.date?.startsWith(m));const inc=tx.filter(t=>t.type==='income').reduce((s,t)=>s+num(t.amount),0),exp=tx.filter(t=>t.type==='expense').reduce((s,t)=>s+num(t.amount),0);return `<div class="hero-row"><div><h2>Caja y movimientos</h2><p class="muted small">Refleja dinero efectivamente cobrado o pagado; no confunde ventas con caja.</p></div><div class="hero-actions"><button class="secondary" data-action="owner-draw">Retiro / sueldo</button><button data-action="new-transaction">+ Movimiento</button></div></div><div class="metrics"><div class="metric"><span>Ingresos del mes</span><strong>${money(inc)}</strong></div><div class="metric"><span>Egresos del mes</span><strong>${money(exp)}</strong></div><div class="metric primary"><span>Flujo neto</span><strong>${money(inc-exp)}</strong></div></div><section class="panel">${txTable(db.transactions.slice().sort((a,b)=>b.date.localeCompare(a.date)))}</section>`},
  reports(){const r=reportSnapshot();return `<div class="hero-row"><div><h2>Informes de gestión</h2><p class="muted small">Ventas, caja, deudas y comportamiento histórico del taller.</p></div></div><div class="metrics"><div class="metric"><span>Facturado mes</span><strong>${money(r.billedMonth)}</strong></div><div class="metric"><span>Cobrado mes</span><strong>${money(r.cashIn)}</strong></div><div class="metric"><span>A cobrar</span><strong>${money(r.receivable)}</strong></div><div class="metric"><span>A pagar</span><strong>${money(r.payable)}</strong></div><div class="metric"><span>Compras mes</span><strong>${money(r.purchasesMonth)}</strong></div><div class="metric primary"><span>Flujo caja mes</span><strong>${money(r.cashIn-r.cashOut)}</strong></div></div><div class="grid-2"><section class="panel"><div class="panel-head"><h3>Clientes que dejaron de venir</h3></div>${r.lapsed.length?r.lapsed.map(x=>`<div class="kpi-line"><div><strong>${esc(x.name)}</strong><div class="small muted">Última visita: ${dateLabel(x.last)} · hace ${x.daysSince} días · antes volvía cada ~${x.avg} días</div></div><span class="badge warn">${x.visits} visitas</span></div>`).join(''):'<div class="empty">No hay clientes con al menos 3 visitas que estén fuera de su frecuencia habitual.</div>'}</section><section class="panel"><div class="panel-head"><h3>Situación financiera</h3></div><div class="kpi-line"><span>Cuentas por cobrar</span><strong>${money(r.receivable)}</strong></div><div class="kpi-line"><span>Cuentas por pagar</span><strong>${money(r.payable)}</strong></div><div class="kpi-line"><span>Retiros del titular este mes</span><strong>${money(r.withdrawals)}</strong></div><div class="kpi-line"><span>Egresos de caja este mes</span><strong>${money(r.cashOut)}</strong></div></section></div><div class="grid-3">${rankingHtml('Clientes con más visitas',r.topClients)}${rankingHtml('Motos más atendidas',r.topBikes)}${rankingHtml('Servicios más realizados',r.topServices)}</div><div class="grid-2"><section class="panel"><div class="panel-head"><h3>Quién debe al taller</h3></div>${(db.receipts||[]).filter(x=>x.issuedAt&&receiptBalance(x)>0).sort((a,b)=>receiptBalance(b)-receiptBalance(a)).map(x=>`<div class="kpi-line"><div><strong>${esc(clientName(x.clientId))}</strong><div class="small muted">${esc(x.number)} · ${dateLabel(x.date)}</div></div><strong>${money(receiptBalance(x))}</strong></div>`).join('')||'<div class="empty">No hay saldos pendientes de clientes.</div>'}</section><section class="panel"><div class="panel-head"><h3>A quién debe el taller</h3></div>${(db.purchases||[]).filter(x=>purchaseBalance(x)>0).sort((a,b)=>purchaseBalance(b)-purchaseBalance(a)).map(x=>`<div class="kpi-line"><div><strong>${esc(supplierName(x.supplierId))}</strong><div class="small muted">${esc(x.reference||'Sin referencia')} · ${dateLabel(x.date)}</div></div><strong>${money(purchaseBalance(x))}</strong></div>`).join('')||'<div class="empty">No hay saldos pendientes con proveedores.</div>'}</section></div>`},
 reminders(){const due=db.serviceRecords.filter(r=>!r.closed).sort((a,b)=>(a.nextDate||'9999').localeCompare(b.nextDate||'9999'));return `<div class="hero-row"><div><h2>Avisos de mantenimiento</h2><p class="muted small">Por fecha y kilometraje, lo que ocurra primero.</p></div></div><div class="cards">${due.map(r=>`<article class="card"><h3>${esc(r.description)}</h3><p>${esc(clientName(r.clientId))} · ${esc(bikeName(r.bikeId))}</p><p>Próxima fecha: <strong>${dateLabel(r.nextDate)||'—'}</strong><br>Próximos km: <strong>${r.nextKm?Number(r.nextKm).toLocaleString('es-AR')+' km':'—'}</strong></p><div class="card-footer"><span class="badge warn">Pendiente</span><button data-action="whatsapp-reminder" data-id="${r.id}">WhatsApp</button></div></article>`).join('')||'<div class="empty">No hay avisos pendientes.</div>'}</div>`},
- settings(){const s=db.settings;return `<div class="hero-row"><div><h2>Configuración</h2><p class="muted small">Configurá la identidad del taller, los textos que recibe el cliente y el traspaso manual de datos entre equipos.</p></div></div><section class="panel"><div class="panel-head"><h3>Datos del negocio</h3><button data-action="edit-business">Editar</button></div><div class="business-summary">${s.logoDataUrl?`<img class="business-logo-preview" src="${esc(s.logoDataUrl)}" alt="Logo">`:`<div class="brand-mark">TM</div>`}<div><strong>${esc(s.businessName||'Taller de Motos')}</strong><div class="small muted">${esc([s.address,s.phone,s.email].filter(Boolean).join(' · ')||'Sin datos de contacto cargados')}</div><div class="small muted">Mensaje: ${esc((s.quoteMessageTemplate||'').slice(0,130))}${(s.quoteMessageTemplate||'').length>130?'…':''}</div></div></div></section><div class="grid-2"><section class="panel"><div class="panel-head"><h3>Aplicación</h3></div><div class="kpi-line"><span>Versión instalada</span><strong>${APP_VERSION}</strong></div><div class="kpi-line"><span>Actualizaciones</span><strong>Automáticas con aviso</strong></div><div class="kpi-line"><span>Esquema de datos</span><strong>${DATA_SCHEMA_VERSION}</strong></div><div class="kpi-line"><span>Destino</span><strong>taller.mymcontable.com.ar</strong></div><div class="kpi-line"><span>Modo</span><span class="badge warn">Datos locales</span></div></section><section class="panel"><div class="panel-head"><h3>Pasar datos a otro equipo</h3></div><p class="small muted">Exportar datos abre el menú Compartir del teléfono para elegir WhatsApp, correo, Drive u otra app compatible. Si el equipo no permite compartir el archivo directamente, lo descarga. En el otro equipo elegí Importar datos. Antes de importar, se guarda automáticamente la copia local anterior.</p><div class="hero-actions"><button data-action="export-data">Exportar datos</button><button class="secondary" data-action="import-data">Importar datos</button></div></section></div><section class="panel"><div class="panel-head"><h3>Formas de cobro y pago</h3><button data-action="add-payment-method">+ Agregar</button></div><p class="small muted">Podés distinguir cada banco, billetera, tarjeta, cheque o e-cheq. Los medios desactivados dejan de aparecer en nuevos movimientos pero conservan el historial.</p>${(s.paymentMethods||[]).map(pm=>`<div class="kpi-line"><div><strong>${esc(pm.name)}</strong><div class="small muted">${esc(paymentTypeLabel(pm.type))}</div></div><div class="table-actions"><span class="badge ${pm.active!==false?'ok':''}">${pm.active!==false?'Activo':'Inactivo'}</span><button class="secondary" data-action="edit-payment-method" data-id="${pm.id}">Editar</button><button class="ghost" data-action="toggle-payment-method" data-id="${pm.id}">${pm.active!==false?'Desactivar':'Activar'}</button></div></div>`).join('')||'<div class="empty">Sin medios configurados.</div>'}</section><section class="panel"><div class="panel-head"><h3>Importación desde Excel</h3></div><p class="small muted">Descargá una plantilla con Clientes, Motos y Artículos. Podés completar sólo las pestañas que necesites; las vacías se ignoran. Las motos se relacionan con su cliente mediante cliente_codigo.</p><div class="hero-actions"><button data-action="download-import-template">Descargar plantilla</button><button class="secondary" data-action="import-workbook">Importar plantilla</button></div></section><section class="panel"><div class="panel-head"><h3>Control de esta copia</h3></div>${transferInfoHtml()}</section><section class="panel"><div class="panel-head"><h3>Herramientas</h3></div><div class="hero-actions"><button class="secondary" data-action="reset-demo">Restablecer demo</button></div></section>`}
+ settings(){const s=db.settings;return `<div class="hero-row"><div><h2>Configuración</h2><p class="muted small">Configurá la identidad del taller, los textos que recibe el cliente y el traspaso manual de datos entre equipos.</p></div></div><section class="panel"><div class="panel-head"><h3>Datos del negocio</h3><button data-action="edit-business">Editar</button></div><div class="business-summary">${s.logoDataUrl?`<img class="business-logo-preview" src="${esc(s.logoDataUrl)}" alt="Logo">`:`<div class="brand-mark">TM</div>`}<div><strong>${esc(s.businessName||'Taller de Motos')}</strong><div class="small muted">${esc([s.address,s.phone,s.email].filter(Boolean).join(' · ')||'Sin datos de contacto cargados')}</div></div></div></section><section class="panel"><div class="panel-head"><h3>Personalización</h3><button data-action="edit-personalization">Editar</button></div><p class="small muted">Mensajes que recibe el cliente y textos de los documentos.</p><div class="kpi-line"><span>Mensaje de presupuesto</span><strong>${esc((s.quoteMessageTemplate||'Sin mensaje configurado').slice(0,80))}${(s.quoteMessageTemplate||'').length>80?'…':''}</strong></div></section><div class="grid-2"><section class="panel"><div class="panel-head"><h3>Aplicación</h3></div><div class="kpi-line"><span>Versión instalada</span><strong>${APP_VERSION}</strong></div><div class="kpi-line"><span>Actualizaciones</span><strong>Automáticas con aviso</strong></div><div class="kpi-line"><span>Esquema de datos</span><strong>${DATA_SCHEMA_VERSION}</strong></div><div class="kpi-line"><span>Destino</span><strong>taller.mymcontable.com.ar</strong></div><div class="kpi-line"><span>Modo</span><span class="badge warn">Datos locales</span></div></section><section class="panel"><div class="panel-head"><h3>Pasar datos a otro equipo</h3></div><p class="small muted">Exportar datos abre el menú Compartir del teléfono para elegir WhatsApp, correo, Drive u otra app compatible. Si el equipo no permite compartir el archivo directamente, lo descarga. En el otro equipo elegí Importar datos. Antes de importar, se guarda automáticamente la copia local anterior.</p><div class="hero-actions"><button data-action="export-data">Exportar datos</button><button class="secondary" data-action="import-data">Importar datos</button></div></section></div><section class="panel"><div class="panel-head"><h3>Formas de cobro y pago</h3><button data-action="add-payment-method">+ Agregar</button></div><p class="small muted">Podés distinguir cada banco, billetera, tarjeta, cheque o e-cheq. Los medios desactivados dejan de aparecer en nuevos movimientos pero conservan el historial.</p>${(s.paymentMethods||[]).map(pm=>`<div class="kpi-line"><div><strong>${esc(pm.name)}</strong><div class="small muted">${esc(paymentTypeLabel(pm.type))}</div></div><div class="table-actions"><span class="badge ${pm.active!==false?'ok':''}">${pm.active!==false?'Activo':'Inactivo'}</span><button class="secondary" data-action="edit-payment-method" data-id="${pm.id}">Editar</button><button class="ghost" data-action="toggle-payment-method" data-id="${pm.id}">${pm.active!==false?'Desactivar':'Activar'}</button></div></div>`).join('')||'<div class="empty">Sin medios configurados.</div>'}</section><section class="panel"><div class="panel-head"><h3>Importación desde Excel</h3></div><p class="small muted">Descargá una plantilla con Clientes, Motos y Artículos. Podés completar sólo las pestañas que necesites; las vacías se ignoran. Las motos se relacionan con su cliente mediante cliente_codigo.</p><div class="hero-actions"><button data-action="download-import-template">Descargar plantilla</button><button class="secondary" data-action="import-workbook">Importar plantilla</button></div></section><section class="panel"><div class="panel-head"><h3>Control de esta copia</h3></div>${transferInfoHtml()}</section><section class="panel"><div class="panel-head"><h3>Herramientas</h3></div><div class="hero-actions"><button class="secondary" data-action="reset-demo">Restablecer demo</button></div></section>`}
 };
 
 function txTable(rows){return `<div class="table-wrap"><table><thead><tr><th>Fecha</th><th>Tipo</th><th>Categoría</th><th>Descripción</th><th>Medio</th><th>Importe</th></tr></thead><tbody>${rows.map(t=>`<tr><td>${dateLabel(t.date)}</td><td><span class="badge ${t.type==='income'?'ok':'danger'}">${t.type==='income'?'Ingreso':'Gasto'}</span></td><td>${esc(t.category)}</td><td>${esc(t.description)}</td><td>${esc(t.method||'—')}</td><td class="money ${t.type==='income'?'positive':'negative'}">${t.type==='income'?'+':'−'} ${money(t.amount)}</td></tr>`).join('')||'<tr><td colspan="6" class="empty">Sin movimientos</td></tr>'}</tbody></table></div>`}
@@ -405,7 +412,7 @@ function formatQuoteMessage(q){
    cliente:client?.name||'cliente',
    moto:bike?`${bike.brand} ${bike.model}${bike.plate?` (${bike.plate})`:''}`:'moto',
    presupuesto:q.number||'',
-   total:money(q.total),
+   total:money(documentTotal(q)),
    negocio:s.businessName||'Taller de Motos'
  };
  return String(s.quoteMessageTemplate||'')
@@ -414,15 +421,15 @@ function formatQuoteMessage(q){
 function quotePdfBlob(q){
  const jspdf=window.jspdf;
  if(!jspdf?.jsPDF)throw new Error('No se pudo cargar el generador de PDF');
- const {jsPDF}=jspdf,doc=new jsPDF({unit:'mm',format:'a4'}),set=db.settings;
+ const {jsPDF}=jspdf,doc=new jsPDF({unit:'mm',format:'a4'}),s=db.settings;
  const client=byId('clients',q.clientId),bike=byId('bikes',q.bikeId);
  let headerX=15;
- if(set.logoDataUrl&&/^data:image\/(png|jpeg|jpg);/i.test(set.logoDataUrl)){
-  try{const fmt=/png/i.test(set.logoDataUrl)?'PNG':'JPEG';doc.addImage(set.logoDataUrl,fmt,15,12,28,28);headerX=50}catch{}
+ if(s.logoDataUrl&&/^data:image\/(png|jpeg|jpg);/i.test(s.logoDataUrl)){
+   try{const fmt=/png/i.test(s.logoDataUrl)?'PNG':'JPEG';doc.addImage(s.logoDataUrl,fmt,15,12,28,28);headerX=50}catch{}
  }
- doc.setFont('helvetica','bold');doc.setFontSize(18);doc.text(set.businessName||'Taller de Motos',headerX,19);
+ doc.setFont('helvetica','bold');doc.setFontSize(18);doc.text(s.businessName||'Taller de Motos',headerX,19);
  doc.setFont('helvetica','normal');doc.setFontSize(9);
- [set.address,set.phone&&'Tel: '+set.phone,set.email,set.taxId&&'CUIT: '+set.taxId].filter(Boolean).forEach((t,i)=>doc.text(String(t),headerX,25+i*4.5));
+ [s.address,s.phone&&'Tel: '+s.phone,s.email,s.taxId&&'CUIT: '+s.taxId].filter(Boolean).forEach((t,i)=>doc.text(String(t),headerX,25+i*4.5));
  doc.setDrawColor(180);doc.line(15,45,195,45);
  doc.setFont('helvetica','bold');doc.setFontSize(16);doc.text('PRESUPUESTO '+(q.number||''),15,57);
  doc.setFont('helvetica','normal');doc.setFontSize(9);
@@ -431,21 +438,31 @@ function quotePdfBlob(q){
  doc.text('Moto: '+(bike?(bike.brand+' '+bike.model+(bike.plate?' · '+bike.plate:'')):'—'),15,76);
  let y=86;
  if(q.description){
-  doc.setFont('helvetica','bold');doc.text('Descripción',15,y);y+=5;doc.setFont('helvetica','normal');
-  const d=doc.splitTextToSize(String(q.description),180);doc.text(d,15,y);y+=d.length*4.5+5;
+   doc.setFont('helvetica','bold');doc.text('Descripción',15,y);y+=5;
+   doc.setFont('helvetica','normal');const d=doc.splitTextToSize(String(q.description),180);doc.text(d,15,y);y+=d.length*4.5+5;
  }
- doc.setFont('helvetica','bold');doc.setFontSize(8);
- doc.text('Cant.',15,y);doc.text('Descripción',31,y);doc.text('Unitario',145,y,{align:'right'});doc.text('Desc.',165,y,{align:'right'});doc.text('Importe',195,y,{align:'right'});
- y+=3;doc.line(15,y,195,y);y+=5;doc.setFont('helvetica','normal');
- for(const i of q.items||[]){
-  if(y>258){doc.addPage();y=20}
-  const desc=doc.splitTextToSize(String(i.description||''),95);
-  doc.text(String(num(i.qty||1)),15,y);doc.text(desc,31,y);doc.text(money(i.unitPrice),145,y,{align:'right'});doc.text(num(i.discountPct)?num(i.discountPct).toFixed(1)+'%':'—',165,y,{align:'right'});doc.text(money(itemTotal(i)),195,y,{align:'right'});
-  y+=Math.max(1,desc.length)*4.2+2;
+ const items=Array.isArray(q.items)?q.items:[];
+ if(items.length){
+   doc.setFont('helvetica','bold');doc.setFontSize(8);
+   doc.text('Cant.',15,y);doc.text('Descripción',30,y);doc.text('Unitario',145,y,{align:'right'});doc.text('Desc.',163,y,{align:'right'});doc.text('Importe',195,y,{align:'right'});
+   y+=3;doc.line(15,y,195,y);y+=5;
+   doc.setFont('helvetica','normal');
+   for(const i of items){
+     if(y>260){doc.addPage();y=20}
+     const desc=doc.splitTextToSize(String(i.description||''),100);
+     doc.text(String(num(i.qty||1)),15,y);doc.text(desc,30,y);doc.text(money(i.unitPrice),145,y,{align:'right'});doc.text(num(i.discountPct)?num(i.discountPct).toFixed(1)+'%':'—',163,y,{align:'right'});doc.text(money(itemTotal(i)),195,y,{align:'right'});
+     y+=Math.max(1,desc.length)*4.2+2;
+   }
+ }else if(q.description){
+   doc.setFontSize(9);
+ }
+ if(q.notes){
+   y+=3;doc.setFont('helvetica','bold');doc.text('Observaciones',15,y);y+=5;doc.setFont('helvetica','normal');const n=doc.splitTextToSize(String(q.notes),180);doc.text(n,15,y);y+=n.length*4.5+3;
  }
  doc.line(15,y,195,y);y+=8;doc.setFont('helvetica','bold');doc.setFontSize(13);doc.text('TOTAL: '+money(documentTotal(q)),195,y,{align:'right'});
- if(q.notes){y+=8;doc.setFont('helvetica','bold');doc.setFontSize(9);doc.text('Observaciones',15,y);y+=5;doc.setFont('helvetica','normal');const n=doc.splitTextToSize(String(q.notes),180);doc.text(n,15,y)}
- const footer=String(set.quoteFooter||'').trim();if(footer){doc.setFont('helvetica','normal');doc.setFontSize(8);doc.text(doc.splitTextToSize(footer,180),15,286)}
+ doc.setFont('helvetica','normal');doc.setFontSize(8);
+ const footer=String(s.quoteFooter||'').trim();
+ if(footer){const ft=doc.splitTextToSize(footer,180);doc.text(ft,15,284-ft.length*3.8)}
  return doc.output('blob');
 }
 function downloadQuotePdf(q){
@@ -454,16 +471,28 @@ function downloadQuotePdf(q){
    a.href=u;a.download=`${q.number||'presupuesto'}.pdf`;a.click();URL.revokeObjectURL(u);toast('PDF generado.');
  }catch(e){console.error(e);alert('No se pudo generar el PDF.')}
 }
-async function shareQuote(q){
+function shareQuote(q){
  const msg=formatQuoteMessage(q);
+ openDialog('Enviar presupuesto',q.number,
+  '<div class="notice">Se va a adjuntar <strong>'+esc((q.number||'presupuesto')+'.pdf')+'</strong>.</div>'+
+  '<label class="field full"><span>Mensaje para el cliente</span><textarea id="quoteShareMessage" rows="8">'+esc(msg)+'</textarea><small class="muted">Podés modificar este mensaje sólo para este envío.</small></label>'+
+  '<div class="hero-actions"><button type="button" class="secondary" data-action="copy-quote-message" data-id="'+q.id+'">Copiar texto</button><button type="button" data-action="share-quote-now" data-id="'+q.id+'">Compartir PDF + mensaje</button></div>',
+  ()=>{},false
+ );
+}
+async function shareQuoteNow(q,msg){
  try{
-   const blob=quotePdfBlob(q),file=new File([blob],`${q.number||'presupuesto'}.pdf`,{type:'application/pdf'});
+   try{await navigator.clipboard?.writeText(msg)}catch{}
+   const blob=quotePdfBlob(q),file=new File([blob],(q.number||'presupuesto')+'.pdf',{type:'application/pdf'});
    if(navigator.share&&(!navigator.canShare||navigator.canShare({files:[file]}))){
-     await navigator.share({title:`Presupuesto ${q.number||''}`,text:msg,files:[file]});
+     await navigator.share({title:'Presupuesto '+(q.number||''),text:msg,files:[file]});
      q.status='sent';save('Presupuesto compartido.');return;
    }
-   if(navigator.share){await navigator.share({title:`Presupuesto ${q.number||''}`,text:msg});q.status='sent';save('Mensaje compartido.');return}
-   downloadQuotePdf(q);await navigator.clipboard?.writeText(msg);toast('PDF descargado y mensaje copiado.');
+   if(navigator.share){
+     await navigator.share({title:'Presupuesto '+(q.number||''),text:msg});
+     downloadQuotePdf(q);q.status='sent';save('Mensaje compartido y PDF descargado.');return;
+   }
+   downloadQuotePdf(q);toast('PDF descargado y mensaje copiado.');
  }catch(e){if(e?.name!=='AbortError'){console.error(e);alert('No se pudo compartir el presupuesto.')}}
 }
 
@@ -988,7 +1017,32 @@ function insertTemplateToken(token){
  ta.focus();ta.setSelectionRange(pos,pos);
 }
 function action(a,id){
- if(a==='edit-business'){const s=db.settings;openDialog('Datos del negocio','Configuración',`<div class="form-grid">${field('Nombre del negocio','businessName',s.businessName,'text','required')}${field('Dirección','address',s.address)}${field('Teléfono / WhatsApp','phone',s.phone,'tel')}${field('Correo','email',s.email,'email')}${field('CUIT / identificación','taxId',s.taxId)}${field('Sitio web','website',s.website,'url')}${field('Instagram','instagram',s.instagram)}<label class="field full"><span>Logo (PNG o JPG)</span><input name="logo" type="file" accept="image/png,image/jpeg"><small class="muted">Si no elegís un archivo, se conserva el logo actual.</small></label>${s.logoDataUrl?`<label class="field full"><span><input name="removeLogo" type="checkbox"> Quitar logo actual</span></label>`:''}<label class="field full"><span>Texto predeterminado para enviar presupuestos</span><textarea id="quoteMessageTemplateInput" name="quoteMessageTemplate" rows="5">${esc(s.quoteMessageTemplate||'')}</textarea><small class="muted">Escribí el mensaje y tocá un botón para insertar el dato donde está el cursor.</small><div class="hero-actions" style="margin-top:8px"><button type="button" class="secondary template-token" data-token="{cliente}">Cliente</button><button type="button" class="secondary template-token" data-token="{moto}">Moto</button><button type="button" class="secondary template-token" data-token="{presupuesto}">Presupuesto</button><button type="button" class="secondary template-token" data-token="{total}">Total</button><button type="button" class="secondary template-token" data-token="{negocio}">Negocio</button></div></label><label class="field full"><span>Texto al pie del PDF</span><textarea name="quoteFooter" rows="3">${esc(s.quoteFooter||'')}</textarea></label></div>`,async f=>{s.businessName=f.get('businessName');s.address=f.get('address');s.phone=f.get('phone');s.email=f.get('email');s.taxId=f.get('taxId');s.website=f.get('website');s.instagram=f.get('instagram');s.quoteMessageTemplate=f.get('quoteMessageTemplate');s.quoteFooter=f.get('quoteFooter');if(f.get('removeLogo'))s.logoDataUrl='';const logo=f.get('logo');if(logo&&logo.size)s.logoDataUrl=await readFileAsDataURL(logo);save('Datos del negocio guardados.')});return}
+ if(a==='edit-business'){const s=db.settings;openDialog('Datos del negocio','Configuración',
+  '<div class="form-grid">'+
+  field('Nombre del negocio','businessName',s.businessName,'text','required')+
+  field('Dirección','address',s.address)+
+  field('Teléfono / WhatsApp','phone',s.phone,'tel')+
+  field('Correo','email',s.email,'email')+
+  field('CUIT / identificación','taxId',s.taxId)+
+  field('Sitio web','website',s.website,'url')+
+  field('Instagram','instagram')+
+  '<label class="field full"><span>Logo (PNG o JPG)</span><input name="logo" type="file" accept="image/png,image/jpeg"><small class="muted">Si no elegís un archivo, se conserva el logo actual.</small></label>'+
+  (s.logoDataUrl?'<label class="field full"><span><input name="removeLogo" type="checkbox"> Quitar logo actual</span></label>':'')+
+  '</div>',
+  async fd=>{
+   s.businessName=fd.get('businessName');s.address=fd.get('address');s.phone=fd.get('phone');s.email=fd.get('email');s.taxId=fd.get('taxId');s.website=fd.get('website');s.instagram=fd.get('instagram');
+   if(fd.get('removeLogo'))s.logoDataUrl='';
+   const logo=fd.get('logo');if(logo&&logo.size)s.logoDataUrl=await readFileAsDataURL(logo);
+   save('Datos del negocio guardados.');
+  });return}
+ if(a==='edit-personalization'){const s=db.settings;openDialog('Mensajes y documentos','Personalización',
+  '<div class="form-grid">'+
+  '<label class="field full"><span>Mensaje predeterminado para presupuestos</span><textarea id="quoteMessageTemplateInput" name="quoteMessageTemplate" rows="6">'+esc(s.quoteMessageTemplate||'')+'</textarea><small class="muted">Escribí el mensaje como querés que lo reciba el cliente. Los botones insertan el dato donde está el cursor.</small><div class="hero-actions" style="margin-top:8px"><button type="button" class="secondary template-token" data-token="{cliente}">Cliente</button><button type="button" class="secondary template-token" data-token="{moto}">Moto</button><button type="button" class="secondary template-token" data-token="{presupuesto}">Presupuesto</button><button type="button" class="secondary template-token" data-token="{total}">Total</button><button type="button" class="secondary template-token" data-token="{negocio}">Negocio</button></div></label>'+
+  '<label class="field full"><span>Texto al pie del presupuesto PDF</span><textarea name="quoteFooter" rows="3">'+esc(s.quoteFooter||'')+'</textarea></label>'+
+  '<label class="field full"><span>Texto al pie del comprobante no fiscal</span><textarea name="receiptFooter" rows="3">'+esc(s.receiptFooter||'')+'</textarea></label>'+
+  '</div>',
+  fd=>{s.quoteMessageTemplate=fd.get('quoteMessageTemplate');s.quoteFooter=fd.get('quoteFooter');s.receiptFooter=fd.get('receiptFooter');save('Personalización guardada.');return true}
+ );return}
  if(a==='add-payment-method'||a==='edit-payment-method'){
   const pm=a==='edit-payment-method'?(db.settings.paymentMethods||[]).find(x=>x.id===id):null;
   openDialog(pm?'Editar forma de pago':'Nueva forma de pago','Configuración',
@@ -1138,6 +1192,8 @@ function action(a,id){
   );return}
  if(a==='quote-pdf'){const q=byId('quotes',id);if(q)downloadQuotePdf(q);return}
  if(a==='quote-share'){const q=byId('quotes',id);if(q)shareQuote(q);return}
+ if(a==='copy-quote-message'){const ta=$('#quoteShareMessage');if(!ta)return;const value=ta.value;Promise.resolve(navigator.clipboard?.writeText(value)).then(()=>toast('Mensaje copiado.')).catch(()=>{ta.select();document.execCommand?.('copy');toast('Mensaje copiado.')});return}
+ if(a==='share-quote-now'){const q=byId('quotes',id),ta=$('#quoteShareMessage');if(q&&ta)shareQuoteNow(q,ta.value);return}
 
  if(a==='new-receipt'){
   if(!db.clients.length)return toast('Primero cargá un cliente.');
