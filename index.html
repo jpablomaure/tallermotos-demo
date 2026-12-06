@@ -80,7 +80,7 @@
   <div id="toast" class="toast"></div>
   <script>
 'use strict';
-const APP_VERSION='0.11.4';
+const APP_VERSION='0.11.5';
 const DATA_SCHEMA_VERSION=9;
 const STORE_KEY='taller_motos_web_v01';
 const MIGRATION_BACKUP_KEY='taller_motos_web_pre_migration_backup';
@@ -507,7 +507,7 @@ function openDialog(title,eyebrow,body,onSave,showSave=true,saveLabel='Guardar')
  $('#dialogBody').innerHTML=body;
  saveBtn.classList.toggle('hidden',!showSave);
  saveBtn.disabled=false;saveBtn.textContent=saveLabel;saveBtn.dataset.label=saveLabel;dlg.dataset.saving='';
- if(cancelBtn)cancelBtn.textContent='Cancelar';
+ if(cancelBtn)cancelBtn.textContent=showSave?'Cancelar':'Cerrar';
  saveBtn.onclick=async()=>{
    if(dlg.dataset.saving==='1')return;
    const formEl=$('#dialogForm');
@@ -961,8 +961,8 @@ function registerClientPayment(clientId,focusReceiptId=''){
   '<div id="paymentMethodsList">'+methodRow(initialTotal,false)+'</div>'+
   '<div class="hero-actions" style="margin-top:8px"><button type="button" class="secondary" id="addPaymentMethodBtn">+ Agregar otro medio</button></div>'+
   '<div class="kpi-line" style="margin-top:10px"><span>Total recibido</span><strong id="paymentMethodsTotal">'+money(initialTotal)+'</strong></div>'+
-  '<div class="panel-head" style="margin-top:18px"><h3>Aplicar a comprobantes</h3><button type="button" class="secondary" id="autoDistributePaymentBtn">Distribuir automático</button></div>'+
-  '<div class="notice">“Distribuir automático” aplica el total recibido a los comprobantes pendientes en orden, sin superar ningún saldo. También podés usar “Todo” en uno o escribir los importes manualmente.</div>'+
+  '<div class="panel-head" style="margin-top:18px"><h3>Aplicar a comprobantes</h3><button type="button" class="secondary" id="autoDistributePaymentBtn">Distribuir</button></div>'+
+  '<div class="notice">Distribuir reparte el total recibido entre los comprobantes pendientes sin superar sus saldos. También podés usar “Todo” en uno o escribir los importes manualmente.</div>'+
   '<div>'+receiptRows+'</div>'+
   '<div class="kpi-line" style="margin-top:10px"><span>Total aplicado</span><strong id="paymentAllocationTotal">'+money(initialTotal)+'</strong></div>'+
   '<div class="notice" id="paymentDifferenceNotice" style="margin-top:8px">El total recibido debe quedar completamente aplicado antes de confirmar.</div>',
@@ -1044,7 +1044,7 @@ function registerClientPayment(clientId,focusReceiptId=''){
    recalc();
    if(remaining>0.01)toast('Se distribuyó todo el saldo disponible. Quedan '+money(remaining)+' sin aplicar.');
   };
-  $('#dialogBody .payment-apply-received').forEach(btn=>btn.onclick=()=>{
+  $$('#dialogBody .payment-apply-received').forEach(btn=>btn.onclick=()=>{
    const {received}=totals();
    if(received<=0){alert('Primero cargá el importe recibido en los medios de pago.');return}
    const balance=num(btn.dataset.balance),input=$('#dialogBody [name="alloc_'+btn.dataset.receiptId+'"]');
