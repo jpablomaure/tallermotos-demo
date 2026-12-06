@@ -2343,7 +2343,49 @@ function action(a,id){
    field('Referencia / observación','reference')+'</div>',
    fd=>{const amount=num(fd.get('amount'));if(amount<=0){alert('Ingresá un importe válido.');return false}db.transactions.push({id:uid(),date:fd.get('date'),type:'expense',category:'Retiro del titular',categoryId:findCategoryByName('Retiro del titular','expense')?.id||'',economicNature:'owner_draw',description:'Retiro / sueldo del titular',amount,method:fd.get('method'),reference:fd.get('reference')});save('Retiro registrado.');return true}
   );return}
- if(a==='whatsapp-reminder'){const r=byId('serviceRecords',id),c=byId('clients',r.clientId),b=byId('bikes',r.bikeId);const text=`Hola ${c?.name?.split(' ')[0]||''}. Te escribimos de ${db.settings.businessName} para recordarte el servicio ${r.description} de tu ${b?`${b.brand} ${b.model}`:'moto'}. Próximo: ${r.nextDate?dateLabel(r.nextDate):''}${r.nextKm?` / ${Number(r.nextKm).toLocaleString('es-AR')} km`:''}. Cuando quieras coordinamos un turno.`;window.open(`https://wa.me/${String(c?.phone||'').replace(/\D/g,'')}?text=${encodeURIComponent(text)}`,'_blank');return}
+ if(a==='config-reminders'){
+  const s=reminderSettings();
+  openDialog('Configurar avisos','Mantenimiento',
+   '<div class="form-grid">'+
+   field('Avisar días antes','daysBefore',s.daysBefore,'number','min="0"')+
+   field('Avisar km antes','kmBefore',s.kmBefore,'number','min="0"')+
+   field('Volver a avisar después de (días)','repeatDays',s.repeatDays,'number','min="1"')+
+   '<label class="field full"><span>Mensaje</span><textarea name="messageTemplate" rows="5">'+esc(s.messageTemplate||'')+'</textarea><small class="muted">Variables: {cliente}, {negocio}, {servicio}, {moto}, {fecha}, {km}</small></label></div>',
+   fd=>{db.settings.reminderSettings={daysBefore:num(fd.get('daysBefore')),kmBefore:num(fd.get('kmBefore')),repeatDays:Math.max(1,num(fd.get('repeatDays'))),messageTemplate:fd.get('messageTemplate')};save('Configuración de avisos guardada.');return true},
+   true,'Guardar'
+  );return}
+ if(a==='new-reminder'||a==='edit-reminder'){
+  const r=id?byId('serviceRecords',id):{};
+  openDialog(id?'Editar aviso':'Nuevo aviso','Mantenimiento',
+   '<div class="form-grid">'+
+   selectField('Cliente','clientId',db.clients.map(x=>[x.id,x.name]),r.clientId||db.clients[0]?.id||'')+
+   selectField('Moto','bikeId',db.bikes.map(x=>[x.id,clientName(x.clientId)+' · '+bikeName(x.id)]),r.bikeId||'')+
+   selectField('Servicio','serviceId',[['','Sin servicio del catálogo'],...db.services.map(x=>[x.id,x.name])],r.serviceId||'')+
+   field('Descripción','description',r.description||'')+
+   field('Último servicio','date',r.date||today(),'date')+
+   field('Km último servicio','km',r.km||0,'number','min="0"')+
+   field('Próxima fecha','nextDate',r.nextDate||'','date')+
+   field('Próximos km','nextKm',r.nextKm||0,'number','min="0"')+
+   '<label class="field full"><span>Notas</span><textarea name="notes" rows="3">'+esc(r.notes||'')+'</textarea></label>'+
+   '<div class="notice field full">Si elegís un servicio del catálogo y dejás vacío el próximo km o fecha, se calcula con el intervalo configurado en ese servicio.</div></div>',
+   fd=>{
+    const clientId=fd.get('clientId'),bikeId=fd.get('bikeId'),bike=byId('bikes',bikeId);
+    if(!clientId||!bikeId){alert('Elegí cliente y moto.');return false}
+    if(bike?.clientId!==clientId){alert('La moto elegida pertenece a otro cliente.');return false}
+    const serviceId=fd.get('serviceId'),svc=serviceId?byId('services',serviceId):null,date=fd.get('date'),km=num(fd.get('km'));
+    let nextDate=fd.get('nextDate'),nextKm=num(fd.get('nextKm'));
+    if(!nextDate&&svc?.intervalMonths)nextDate=addMonthsIso(date,svc.intervalMonths);
+    if(!nextKm&&svc?.intervalKm&&km)nextKm=km+num(svc.intervalKm);
+    const obj={id:id||uid(),clientId,bikeId,serviceId,description:fd.get('description')||svc?.name||'Mantenimiento',date,km,nextDate,nextKm,notes:fd.get('notes'),closed:r.closed||false,lastNotifiedAt:r.lastNotifiedAt||'',closedAt:r.closedAt||'',sourceOrderId:r.sourceOrderId||''};
+    if(id)Object.assign(r,obj);else db.serviceRecords.push(obj);
+    save('Aviso guardado.');return true;
+   },true,'Guardar'
+  );return}
+ if(a==='mark-reminder-notified'){const r=byId('serviceRecords',id);if(!r)return;r.lastNotifiedAt=today();r.notifiedCount=num(r.notifiedCount)+1;save('Aviso marcado como enviado.');return}
+ if(a==='close-reminder'){const r=byId('serviceRecords',id);if(!r)return;if(!confirm('¿Cerrar este aviso de mantenimiento?'))return;r.closed=true;r.closedAt=today();save('Aviso cerrado.');return}
+ if(a==='reopen-reminder'){const r=byId('serviceRecords',id);if(!r)return;r.closed=false;r.closedAt='';save('Aviso reabierto.');return}
+ if(a==='email-reminder'){const r=byId('serviceRecords',id),cl=r&&byId('clients',r.clientId);if(!r||!cl)return;const email=String(cl.email||'').trim();if(!email){alert('El cliente no tiene correo cargado.');return}window.location.href='mailto:'+encodeURIComponent(email)+'?subject='+encodeURIComponent('Recordatorio de mantenimiento - '+(db.settings.businessName||'Taller'))+'&body='+encodeURIComponent(reminderMessage(r));return}
+ if(a==='whatsapp-reminder'){const r=byId('serviceRecords',id),cl=r&&byId('clients',r.clientId);if(!r||!cl)return;const phone=String(cl.phone||'').replace(/\D/g,'');if(!phone){alert('El cliente no tiene teléfono cargado.');return}window.open('https://wa.me/'+phone+'?text='+encodeURIComponent(reminderMessage(r)),'_blank');return}
  if(a==='download-import-template'){downloadImportTemplate();return}
  if(a==='import-workbook'){importWorkbook();return}
  if(a==='export-data'){exportDataFile();return}
