@@ -1217,6 +1217,80 @@ function productAvailable(productId){
  const p=byId('products',productId);
  return p?num(p.stock)-productCommitted(productId):0;
 }
+function addMonthsIso(dateStr,months){
+ if(!dateStr||!num(months))return '';
+ const d=new Date(dateStr+'T12:00:00'),day=d.getDate();
+ d.setDate(1);d.setMonth(d.getMonth()+num(months));
+ const last=new Date(d.getFullYear(),d.getMonth()+1,0,12).getDate();d.setDate(Math.min(day,last));
+ return localIsoDate(d);
+}
+function ensureServiceRemindersForOrder(o){
+ if(!o)return;
+ for(const item of o.items||[]){
+  if(item.kind!=='service'||!item.refId)continue;
+  const svc=byId('services',item.refId);if(!svc)continue;
+  if(!num(svc.intervalKm)&&!num(svc.intervalMonths))continue;
+  if((db.serviceRecords||[]).some(r=>r.sourceOrderId===o.id&&r.serviceId===svc.id))continue;
+  db.serviceRecords.push({
+   id:uid(),date:o.date||today(),clientId:o.clientId,bikeId:o.bikeId,serviceId:svc.id,
+   description:item.description||svc.name,km:num(o.km),
+   nextKm:num(svc.intervalKm)&&num(o.km)?num(o.km)+num(svc.intervalKm):0,
+   nextDate:num(svc.intervalMonths)?addMonthsIso(o.date||today(),svc.intervalMonths):'',
+   closed:false,lastNotifiedAt:'',closedAt:'',sourceOrderId:o.id
+  });
+ }
+}
+function reminderSettings(){return db.settings.reminderSettings||{daysBefore:15,kmBefore:500,repeatDays:15,messageTemplate:''}}
+function reminderState(r){
+ if(r.closed)return 'closed';
+ const s=reminderSettings(),bike=byId('bikes',r.bikeId),currentKm=num(bike?.currentKm);
+ const dateDays=r.nextDate?daysBetween(today(),r.nextDate):Infinity;
+ const kmLeft=r.nextKm?num(r.nextKm)-currentKm:Infinity;
+ const overdue=!!((r.nextDate&&dateDays<=0)||(r.nextKm&&kmLeft<=0));
+ const inWindow=overdue||!!(r.nextDate&&dateDays<=num(s.daysBefore))||!!(r.nextKm&&kmLeft<=num(s.kmBefore));
+ if(inWindow&&r.lastNotifiedAt&&daysBetween(r.lastNotifiedAt,today())<Math.max(1,num(s.repeatDays)))return 'notified';
+ return inWindow?'due':'upcoming';
+}
+function reminderStatusInfo(r){
+ const state=reminderState(r),bike=byId('bikes',r.bikeId),currentKm=num(bike?.currentKm);
+ const dateDays=r.nextDate?daysBetween(today(),r.nextDate):Infinity,kmLeft=r.nextKm?num(r.nextKm)-currentKm:Infinity;
+ const overdue=!!((r.nextDate&&dateDays<=0)||(r.nextKm&&kmLeft<=0));
+ if(state==='closed')return {text:'Cerrado',cls:''};
+ if(state==='notified')return {text:'Avisado '+dateLabel(r.lastNotifiedAt),cls:'blue'};
+ if(overdue)return {text:'Vencido / para avisar',cls:'danger'};
+ if(state==='due')return {text:'Para avisar',cls:'warn'};
+ return {text:'Próximo',cls:''};
+}
+function reminderMessage(r){
+ const cl=byId('clients',r.clientId),bike=byId('bikes',r.bikeId),s=db.settings,t=String(reminderSettings().messageTemplate||'');
+ const vals={
+  cliente:cl?.name?.split(' ')[0]||cl?.name||'',
+  negocio:s.businessName||'Taller de Motos',
+  servicio:r.description||'mantenimiento',
+  moto:bike?(bike.brand+' '+bike.model+(bike.plate?' '+bike.plate:'')):'moto',
+  fecha:r.nextDate?dateLabel(r.nextDate):'—',
+  km:r.nextKm?Number(r.nextKm).toLocaleString('es-AR')+' km':'—'
+ };
+ return t.replace(/\{(cliente|negocio|servicio|moto|fecha|km)\}/g,(_,k)=>vals[k]??'');
+}
+function reminderCardHtml(r){
+ const info=reminderStatusInfo(r),cl=byId('clients',r.clientId),bike=byId('bikes',r.bikeId),state=reminderState(r),currentKm=num(bike?.currentKm);
+ const actions=state==='closed'
+  ?'<button class="secondary" data-action="edit-reminder" data-id="'+r.id+'">Editar</button><button data-action="reopen-reminder" data-id="'+r.id+'">Reabrir</button>'
+  :'<button data-action="whatsapp-reminder" data-id="'+r.id+'">WhatsApp</button>'+
+   (cl?.email?'<button class="secondary" data-action="email-reminder" data-id="'+r.id+'">Correo</button>':'')+
+   '<button class="secondary" data-action="mark-reminder-notified" data-id="'+r.id+'">Marcar avisado</button>'+
+   '<button class="secondary" data-action="edit-reminder" data-id="'+r.id+'">Editar</button>'+
+   '<button class="ghost" data-action="close-reminder" data-id="'+r.id+'">Cerrar aviso</button>';
+ return '<article class="card"><h3>'+esc(r.description||'Mantenimiento')+'</h3>'+
+  '<p>'+esc(cl?.name||'Cliente eliminado')+' · '+esc(bike?bikeName(bike.id):'Moto eliminada')+'</p>'+
+  '<p><span class="badge '+info.cls+'">'+esc(info.text)+'</span></p>'+
+  '<div class="small muted">Último servicio: '+(dateLabel(r.date)||'—')+(r.km?' a los '+Number(r.km).toLocaleString('es-AR')+' km':'')+
+  '.<br>Próximo: '+(dateLabel(r.nextDate)||'—')+(r.nextKm?' · '+Number(r.nextKm).toLocaleString('es-AR')+' km':'')+
+  '.<br>Kilometraje actual: '+(currentKm?currentKm.toLocaleString('es-AR')+' km':'—')+
+  '.<br>Último aviso: '+(dateLabel(r.lastNotifiedAt)||'—')+'.</div>'+
+  '<div class="hero-actions" style="margin-top:12px">'+actions+'</div></article>';
+}
 function consumeOrderStock(o){
  if(!o||o.stockApplied||!orderConsumesStockStatus(o.status))return true;
  const shortages=[];
@@ -1237,6 +1311,7 @@ function consumeOrderStock(o){
   db.stockMovements.push({id:uid(),date:today(),type:'work_order_use',productId:p.id,qty:-q,reference:o.number,sourceOrderId:o.id,description:i.description});
  }
  o.stockApplied=true;
+ ensureServiceRemindersForOrder(o);
  return true;
 }
 function transactionCategoryOptions(type,includeInactive=false){
