@@ -74,7 +74,7 @@
   <div id="toast" class="toast"></div>
   <script>
 'use strict';
-const APP_VERSION='0.7.4';
+const APP_VERSION='0.7.5';
 const DATA_SCHEMA_VERSION=6;
 const STORE_KEY='taller_motos_web_v01';
 const MIGRATION_BACKUP_KEY='taller_motos_web_pre_migration_backup';
@@ -386,31 +386,38 @@ function formatQuoteMessage(q){
 function quotePdfBlob(q){
  const jspdf=window.jspdf;
  if(!jspdf?.jsPDF)throw new Error('No se pudo cargar el generador de PDF');
- const {jsPDF}=jspdf,doc=new jsPDF({unit:'mm',format:'a4'}),s=db.settings;
+ const {jsPDF}=jspdf,doc=new jsPDF({unit:'mm',format:'a4'}),set=db.settings;
  const client=byId('clients',q.clientId),bike=byId('bikes',q.bikeId);
  let headerX=15;
- if(s.logoDataUrl&&/^data:image\/(png|jpeg|jpg);/i.test(s.logoDataUrl)){
-   try{const fmt=/png/i.test(s.logoDataUrl)?'PNG':'JPEG';doc.addImage(s.logoDataUrl,fmt,15,12,28,28);headerX=50}catch{}
+ if(set.logoDataUrl&&/^data:image\/(png|jpeg|jpg);/i.test(set.logoDataUrl)){
+  try{const fmt=/png/i.test(set.logoDataUrl)?'PNG':'JPEG';doc.addImage(set.logoDataUrl,fmt,15,12,28,28);headerX=50}catch{}
  }
- doc.setFont('helvetica','bold');doc.setFontSize(18);doc.text(s.businessName||'Taller de Motos',headerX,19);
+ doc.setFont('helvetica','bold');doc.setFontSize(18);doc.text(set.businessName||'Taller de Motos',headerX,19);
  doc.setFont('helvetica','normal');doc.setFontSize(9);
- const contact=[s.address,s.phone&&`Tel: ${s.phone}`,s.email,s.taxId&&`CUIT: ${s.taxId}`].filter(Boolean);
- contact.forEach((t,i)=>doc.text(String(t),headerX,25+i*4.5));
+ [set.address,set.phone&&'Tel: '+set.phone,set.email,set.taxId&&'CUIT: '+set.taxId].filter(Boolean).forEach((t,i)=>doc.text(String(t),headerX,25+i*4.5));
  doc.setDrawColor(180);doc.line(15,45,195,45);
- doc.setFont('helvetica','bold');doc.setFontSize(16);doc.text(`PRESUPUESTO ${q.number||''}`,15,57);
- doc.setFont('helvetica','normal');doc.setFontSize(10);doc.text(`Fecha: ${dateLabel(q.date)}`,15,64);
- doc.text(`Cliente: ${client?.name||'—'}`,15,72);
- doc.text(`Moto: ${bike?`${bike.brand} ${bike.model}${bike.plate?` · ${bike.plate}`:''}`:'—'}`,15,79);
- doc.setFont('helvetica','bold');doc.text('Detalle',15,91);
- doc.setFont('helvetica','normal');
- const lines=doc.splitTextToSize(String(q.description||''),180);doc.text(lines,15,98);
- let y=98+lines.length*5+6;
- if(q.notes){doc.setFont('helvetica','bold');doc.text('Observaciones',15,y);y+=6;doc.setFont('helvetica','normal');const n=doc.splitTextToSize(String(q.notes),180);doc.text(n,15,y);y+=n.length*5+6}
- doc.setDrawColor(210);doc.line(15,y,195,y);y+=10;
- doc.setFont('helvetica','bold');doc.setFontSize(14);doc.text(`TOTAL: ${money(q.total)}`,195,y,{align:'right'});
+ doc.setFont('helvetica','bold');doc.setFontSize(16);doc.text('PRESUPUESTO '+(q.number||''),15,57);
  doc.setFont('helvetica','normal');doc.setFontSize(9);
- const footer=String(s.quoteFooter||'').trim();
- if(footer){const ft=doc.splitTextToSize(footer,180);doc.text(ft,15,278-ft.length*4)}
+ doc.text('Fecha: '+dateLabel(q.date),15,64);
+ doc.text('Cliente: '+(client?.name||'—'),15,70);
+ doc.text('Moto: '+(bike?(bike.brand+' '+bike.model+(bike.plate?' · '+bike.plate:'')):'—'),15,76);
+ let y=86;
+ if(q.description){
+  doc.setFont('helvetica','bold');doc.text('Descripción',15,y);y+=5;doc.setFont('helvetica','normal');
+  const d=doc.splitTextToSize(String(q.description),180);doc.text(d,15,y);y+=d.length*4.5+5;
+ }
+ doc.setFont('helvetica','bold');doc.setFontSize(8);
+ doc.text('Cant.',15,y);doc.text('Descripción',31,y);doc.text('Unitario',145,y,{align:'right'});doc.text('Desc.',165,y,{align:'right'});doc.text('Importe',195,y,{align:'right'});
+ y+=3;doc.line(15,y,195,y);y+=5;doc.setFont('helvetica','normal');
+ for(const i of q.items||[]){
+  if(y>258){doc.addPage();y=20}
+  const desc=doc.splitTextToSize(String(i.description||''),95);
+  doc.text(String(num(i.qty||1)),15,y);doc.text(desc,31,y);doc.text(money(i.unitPrice),145,y,{align:'right'});doc.text(num(i.discountPct)?num(i.discountPct).toFixed(1)+'%':'—',165,y,{align:'right'});doc.text(money(itemTotal(i)),195,y,{align:'right'});
+  y+=Math.max(1,desc.length)*4.2+2;
+ }
+ doc.line(15,y,195,y);y+=8;doc.setFont('helvetica','bold');doc.setFontSize(13);doc.text('TOTAL: '+money(documentTotal(q)),195,y,{align:'right'});
+ if(q.notes){y+=8;doc.setFont('helvetica','bold');doc.setFontSize(9);doc.text('Observaciones',15,y);y+=5;doc.setFont('helvetica','normal');const n=doc.splitTextToSize(String(q.notes),180);doc.text(n,15,y)}
+ const footer=String(set.quoteFooter||'').trim();if(footer){doc.setFont('helvetica','normal');doc.setFontSize(8);doc.text(doc.splitTextToSize(footer,180),15,286)}
  return doc.output('blob');
 }
 function downloadQuotePdf(q){
