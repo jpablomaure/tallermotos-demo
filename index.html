@@ -80,8 +80,8 @@
   <div id="toast" class="toast"></div>
   <script>
 'use strict';
-const APP_VERSION='0.11.5';
-const DATA_SCHEMA_VERSION=9;
+const APP_VERSION='0.12.0';
+const DATA_SCHEMA_VERSION=10;
 const STORE_KEY='taller_motos_web_v01';
 const MIGRATION_BACKUP_KEY='taller_motos_web_pre_migration_backup';
 const IMPORT_BACKUP_KEY='taller_motos_web_pre_import_backup';
@@ -155,7 +155,7 @@ const MOBILE=['dashboard','orders','clients','products','more'];
 
 function seed(){
  const c1=uid(),b1=uid(),s1=uid(),p1=uid(),p2=uid(),sup1=uid(),wo1=uid();
- return {version:APP_VERSION,schemaVersion:DATA_SCHEMA_VERSION,settings:{businessName:'Taller de Motos',currency:'ARS',targetMargin:35,address:'',phone:'',email:'',taxId:'',website:'',instagram:'',logoDataUrl:'',quoteMessageTemplate:'Hola {cliente}, te enviamos el presupuesto {presupuesto} por {total} para tu {moto}. Ante cualquier duda escribinos. Gracias por confiar en {negocio}.',quoteFooter:'Gracias por confiar en nosotros.',receiptFooter:'COMPROBANTE NO FISCAL - Documento interno del taller.',paymentMethods:DEFAULT_PAYMENT_METHODS.map(x=>({...x})),transactionCategories:DEFAULT_TRANSACTION_CATEGORIES.map(x=>({...x}))},
+ return {version:APP_VERSION,schemaVersion:DATA_SCHEMA_VERSION,settings:{businessName:'Taller de Motos',currency:'ARS',targetMargin:35,address:'',phone:'',email:'',taxId:'',website:'',instagram:'',logoDataUrl:'',quoteMessageTemplate:'Hola {cliente}, te enviamos el presupuesto {presupuesto} por {total} para tu {moto}. Ante cualquier duda escribinos. Gracias por confiar en {negocio}.',quoteFooter:'Gracias por confiar en nosotros.',receiptFooter:'COMPROBANTE NO FISCAL - Documento interno del taller.',paymentMethods:DEFAULT_PAYMENT_METHODS.map(x=>({...x})),transactionCategories:DEFAULT_TRANSACTION_CATEGORIES.map(x=>({...x})),reminderSettings:{daysBefore:15,kmBefore:500,repeatDays:15,messageTemplate:'Hola {cliente}. Te escribimos de {negocio} para recordarte el servicio {servicio} de tu {moto}. Próximo: {fecha} / {km}. Cuando quieras coordinamos un turno.'}},
  clients:[{id:c1,name:'Cliente Demo',phone:'2615551212',email:'cliente@demo.com',address:'Mendoza',notes:''}],
  bikes:[{id:b1,clientId:c1,brand:'Honda',model:'Wave 110',plate:'A123BCD',year:2023,currentKm:14520,notes:''}],
  suppliers:[{id:sup1,name:'Repuestos Cuyo',phone:'2614440000',email:'ventas@repuestoscuyo.demo'}],
@@ -173,7 +173,7 @@ function seed(){
 }
 function ensureDataShape(data){
  const d=(data&&typeof data==='object')?data:{};
- d.settings={businessName:'Taller de Motos',currency:'ARS',targetMargin:35,address:'',phone:'',email:'',taxId:'',website:'',instagram:'',logoDataUrl:'',quoteMessageTemplate:'Hola {cliente}, te enviamos el presupuesto {presupuesto} por {total} para tu {moto}. Ante cualquier duda escribinos. Gracias por confiar en {negocio}.',quoteFooter:'Gracias por confiar en nosotros.',receiptFooter:'COMPROBANTE NO FISCAL - Documento interno del taller.',paymentMethods:DEFAULT_PAYMENT_METHODS.map(x=>({...x})),transactionCategories:DEFAULT_TRANSACTION_CATEGORIES.map(x=>({...x})),...(d.settings||{})}; if(!Array.isArray(d.settings.paymentMethods)||!d.settings.paymentMethods.length)d.settings.paymentMethods=DEFAULT_PAYMENT_METHODS.map(x=>({...x})); if(!Array.isArray(d.settings.transactionCategories)||!d.settings.transactionCategories.length)d.settings.transactionCategories=DEFAULT_TRANSACTION_CATEGORIES.map(x=>({...x}));
+ d.settings={businessName:'Taller de Motos',currency:'ARS',targetMargin:35,address:'',phone:'',email:'',taxId:'',website:'',instagram:'',logoDataUrl:'',quoteMessageTemplate:'Hola {cliente}, te enviamos el presupuesto {presupuesto} por {total} para tu {moto}. Ante cualquier duda escribinos. Gracias por confiar en {negocio}.',quoteFooter:'Gracias por confiar en nosotros.',receiptFooter:'COMPROBANTE NO FISCAL - Documento interno del taller.',paymentMethods:DEFAULT_PAYMENT_METHODS.map(x=>({...x})),transactionCategories:DEFAULT_TRANSACTION_CATEGORIES.map(x=>({...x})),reminderSettings:{daysBefore:15,kmBefore:500,repeatDays:15,messageTemplate:'Hola {cliente}. Te escribimos de {negocio} para recordarte el servicio {servicio} de tu {moto}. Próximo: {fecha} / {km}. Cuando quieras coordinamos un turno.'},...(d.settings||{})}; if(!Array.isArray(d.settings.paymentMethods)||!d.settings.paymentMethods.length)d.settings.paymentMethods=DEFAULT_PAYMENT_METHODS.map(x=>({...x})); if(!Array.isArray(d.settings.transactionCategories)||!d.settings.transactionCategories.length)d.settings.transactionCategories=DEFAULT_TRANSACTION_CATEGORIES.map(x=>({...x})); d.settings.reminderSettings={daysBefore:15,kmBefore:500,repeatDays:15,messageTemplate:'Hola {cliente}. Te escribimos de {negocio} para recordarte el servicio {servicio} de tu {moto}. Próximo: {fecha} / {km}. Cuando quieras coordinamos un turno.',...(d.settings.reminderSettings||{})};
  for(const k of ['clients','bikes','suppliers','products','services','purchases','workOrders','quotes','receipts','transactions','serviceRecords','stockMovements']){
    if(!Array.isArray(d[k]))d[k]=[];
  }
@@ -253,6 +253,15 @@ function migrateData(raw){
    }
    v=9;
  }
+ if(v<10){
+   d.settings.reminderSettings={daysBefore:15,kmBefore:500,repeatDays:15,messageTemplate:'Hola {cliente}. Te escribimos de {negocio} para recordarte el servicio {servicio} de tu {moto}. Próximo: {fecha} / {km}. Cuando quieras coordinamos un turno.',...(d.settings.reminderSettings||{})};
+   for(const r of d.serviceRecords||[]){
+    if(typeof r.closed!=='boolean')r.closed=false;
+    if(!('lastNotifiedAt' in r))r.lastNotifiedAt='';
+    if(!('closedAt' in r))r.closedAt='';
+   }
+   v=10;
+ }
  d.schemaVersion=v;
  d.version=APP_VERSION;
  return d;
@@ -284,7 +293,7 @@ function load(){
    return ensureDataShape({version:APP_VERSION,schemaVersion:DATA_SCHEMA_VERSION});
  }
 }
-let db=load(); let currentView='dashboard'; let deferredInstall=null; let scannerStream=null; let scannerTimer=null; let scannerCallback=null; let managementPeriod={mode:'month',month:monthKey(),start:'',end:''};
+let db=load(); let currentView='dashboard'; let deferredInstall=null; let scannerStream=null; let scannerTimer=null; let scannerCallback=null; let managementPeriod={mode:'month',month:monthKey(),start:'',end:''}; let orderStatusFilter='open'; let reminderFilter='due';
 function save(msg){
  if(window.__DATA_LOAD_ERROR){toast('No se guardó: hay un problema con los datos locales.');return}
  localStorage.setItem(STORE_KEY,JSON.stringify(db));
