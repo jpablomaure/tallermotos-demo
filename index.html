@@ -74,8 +74,8 @@
   <div id="toast" class="toast"></div>
   <script>
 'use strict';
-const APP_VERSION='0.3.0';
-const DATA_SCHEMA_VERSION=3;
+const APP_VERSION='0.4.0';
+const DATA_SCHEMA_VERSION=4;
 const STORE_KEY='taller_motos_web_v01';
 const MIGRATION_BACKUP_KEY='taller_motos_web_pre_migration_backup';
 const IMPORT_BACKUP_KEY='taller_motos_web_pre_import_backup';
@@ -118,7 +118,7 @@ async function applyAvailableUpdate(){
 }
 
 const NAV=[
-  ['dashboard','⌂','Panel','Resumen'],['orders','🔧','Trabajos','Órdenes de trabajo'],['clients','👤','Clientes','Clientes y motos'],['products','▦','Artículos','Repuestos y stock'],['purchases','🛒','Compras','Proveedores y compras'],['services','🧰','Servicios','Servicios y mantenimientos'],['quotes','🧾','Presupuestos','Presupuestos'],['receipts','📄','Comprobantes','Comprobantes no fiscales'],['cash','💵','Caja','Ingresos y gastos'],['reminders','🔔','Avisos','Próximos servicios'],['settings','⚙','Config.','Aplicación']
+  ['dashboard','⌂','Panel','Resumen'],['orders','🔧','Trabajos','Órdenes de trabajo'],['clients','👤','Clientes','Clientes y motos'],['products','▦','Artículos','Repuestos y stock'],['purchases','🛒','Compras','Proveedores y compras'],['services','🧰','Servicios','Servicios y mantenimientos'],['quotes','🧾','Presupuestos','Presupuestos'],['receipts','📄','Comprobantes','Comprobantes no fiscales'],['cash','💵','Caja','Ingresos y gastos'],['reports','📊','Informes','Gestión e informes'],['reminders','🔔','Avisos','Próximos servicios'],['settings','⚙','Config.','Aplicación']
 ];
 const MOBILE=['dashboard','orders','products','cash','more'];
 
@@ -165,6 +165,11 @@ function migrateData(raw){
    if(!Array.isArray(d.receipts))d.receipts=[];
    for(const r of d.receipts){if(!Array.isArray(r.items))r.items=[];if(!Array.isArray(r.payments))r.payments=[]}
    v=3;
+ }
+ if(v<4){
+   for(const p of d.purchases||[])if(!Array.isArray(p.payments))p.payments=[];
+   for(const r of d.receipts||[]){if(!Array.isArray(r.items))r.items=[];if(!Array.isArray(r.payments))r.payments=[]}
+   v=4;
  }
  d.schemaVersion=v;
  d.version=APP_VERSION;
