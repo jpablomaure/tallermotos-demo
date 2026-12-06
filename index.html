@@ -74,7 +74,7 @@
   <div id="toast" class="toast"></div>
   <script>
 'use strict';
-const APP_VERSION='0.7.2';
+const APP_VERSION='0.7.3';
 const DATA_SCHEMA_VERSION=6;
 const STORE_KEY='taller_motos_web_v01';
 const MIGRATION_BACKUP_KEY='taller_motos_web_pre_migration_backup';
@@ -1020,10 +1020,71 @@ function action(a,id){
   if(!confirm('¿Quitar este renglón?'))return;
   doc.items=(doc.items||[]).filter(x=>x.id!==itemId);doc.total=documentTotal(doc);save('Renglón quitado.');
   setTimeout(()=>action(type==='quote'?'view-quote':type==='receipt'?'view-receipt':'edit-order',docId),0);return}
- if(a==='new-quote'){if(!db.clients.length)return toast('Primero cargá un cliente.');openDialog('Nuevo presupuesto','Presupuestos',`<div class="form-grid">${field('Número','number',nextNo('PR',db.quotes),'text','readonly')}${field('Fecha','date',today(),'date')}${selectField('Cliente','clientId',db.clients.map(c=>[c.id,c.name]))}${selectField('Moto','bikeId',[['','Sin moto'],...db.bikes.map(b=>[b.id,`${clientName(b.clientId)} · ${bikeName(b.id)}`])])}${field('Descripción','description','','text','required')}${field('Total','total',0,'number','step="0.01"')}<label class="field full"><span>Observaciones</span><textarea name="notes" rows="3"></textarea></label></div>`,f=>{db.quotes.push({id:uid(),number:f.get('number'),date:f.get('date'),clientId:f.get('clientId'),bikeId:f.get('bikeId'),description:f.get('description'),items:[],total:num(f.get('total')),notes:f.get('notes'),status:'draft'});save('Presupuesto guardado.')});return}
- if(a==='view-quote'){const q=byId('quotes',id);openDialog(q.number,'Presupuesto',`<div class="kpi-line"><span>Cliente</span><strong>${esc(clientName(q.clientId))}</strong></div><div class="kpi-line"><span>Moto</span><strong>${esc(bikeName(q.bikeId))}</strong></div><div class="kpi-line"><span>Estado</span>${statusBadge(q.status)}</div><div class="kpi-line"><span>Total</span><strong>${money(q.total)}</strong></div><p>${esc(q.description||'')}</p><div class="hero-actions"><button type="button" class="secondary" data-action="quote-pdf" data-id="${q.id}">Generar PDF</button><button type="button" data-action="quote-share" data-id="${q.id}">Compartir</button></div>`,()=>{},false);return}
+ if(a==='new-quote'){
+  if(!db.clients.length)return toast('Primero cargá un cliente.');
+  openDialog('Nuevo presupuesto','Presupuestos',
+   '<div class="form-grid">'+
+   field('Número','number',nextNo('PR',db.quotes),'text','readonly')+
+   field('Fecha','date',today(),'date')+
+   selectField('Cliente','clientId',db.clients.map(c=>[c.id,c.name]))+
+   selectField('Moto','bikeId',[['','Sin moto'],...db.bikes.map(b=>[b.id,clientName(b.clientId)+' · '+bikeName(b.id)])])+
+   '<label class="field full"><span>Descripción general</span><textarea name="description" rows="3"></textarea></label>'+
+   '<label class="field full"><span>Observaciones</span><textarea name="notes" rows="3"></textarea></label></div>',
+   fd=>{
+    const q={id:uid(),number:fd.get('number'),date:fd.get('date'),clientId:fd.get('clientId'),bikeId:fd.get('bikeId'),description:fd.get('description'),items:[],total:0,notes:fd.get('notes'),status:'draft'};
+    db.quotes.push(q);save('Presupuesto creado.');setTimeout(()=>action('view-quote',q.id),0);return true;
+   }
+  );return}
+ if(a==='view-quote'){
+  const q=byId('quotes',id);if(!q)return;
+  openDialog(q.number,'Presupuesto',
+   '<div class="kpi-line"><span>Cliente</span><strong>'+esc(clientName(q.clientId))+'</strong></div>'+
+   '<div class="kpi-line"><span>Moto</span><strong>'+esc(bikeName(q.bikeId))+'</strong></div>'+
+   '<div class="kpi-line"><span>Estado</span>'+statusBadge(q.status)+'</div>'+
+   '<div class="kpi-line"><span>Total</span><strong>'+money(documentTotal(q))+'</strong></div>'+
+   (q.description?'<p>'+esc(q.description)+'</p>':'')+
+   '<div class="hero-actions"><button type="button" data-action="add-doc-item" data-id="quote|'+q.id+'">+ Producto / servicio</button><button type="button" class="secondary" data-action="quote-pdf" data-id="'+q.id+'">PDF</button><button type="button" data-action="quote-share" data-id="'+q.id+'">Compartir</button></div>'+
+   '<h3 style="margin-top:18px">Renglones</h3>'+documentItemsHtml('quote',q),
+   ()=>{},false
+  );return}
  if(a==='quote-pdf'){const q=byId('quotes',id);if(q)downloadQuotePdf(q);return}
  if(a==='quote-share'){const q=byId('quotes',id);if(q)shareQuote(q);return}
+
+ if(a==='new-receipt'){
+  if(!db.clients.length)return toast('Primero cargá un cliente.');
+  const r={id:uid(),number:nextNo('CNF',db.receipts||[]),date:today(),workOrderId:'',clientId:db.clients[0].id,bikeId:'',workDescription:'',items:[],notes:'',issuedAt:null,payments:[],stockApplied:false,total:0};
+  db.receipts.push(r);save('Comprobante borrador creado.');setTimeout(()=>action('edit-receipt-data',r.id),0);return}
+ if(a==='edit-receipt-data'){
+  const r=byId('receipts',id);if(!r)return;if(r.issuedAt){alert('El comprobante ya fue emitido.');return}
+  openDialog('Datos del comprobante',r.number,
+   '<div class="form-grid">'+
+   field('Fecha','date',r.date||today(),'date')+
+   selectField('Cliente','clientId',db.clients.map(c=>[c.id,c.name]),r.clientId)+
+   selectField('Moto','bikeId',[['','Sin moto'],...db.bikes.map(b=>[b.id,clientName(b.clientId)+' · '+bikeName(b.id)])],r.bikeId)+
+   '<label class="field full"><span>Trabajo realizado / detalle general</span><textarea name="workDescription" rows="4">'+esc(r.workDescription||'')+'</textarea></label>'+
+   '<label class="field full"><span>Observaciones</span><textarea name="notes" rows="3">'+esc(r.notes||'')+'</textarea></label></div>',
+   fd=>{Object.assign(r,{date:fd.get('date'),clientId:fd.get('clientId'),bikeId:fd.get('bikeId'),workDescription:fd.get('workDescription'),notes:fd.get('notes')});save('Comprobante actualizado.');setTimeout(()=>action('view-receipt',r.id),0);return true}
+  );return}
+ if(a==='view-receipt'){
+  const r=byId('receipts',id);if(!r)return;
+  const draftButtons=!r.issuedAt?
+   '<button type="button" class="secondary" data-action="edit-receipt-data" data-id="'+r.id+'">Editar datos</button><button type="button" data-action="add-doc-item" data-id="receipt|'+r.id+'">+ Producto / servicio</button><button type="button" data-action="issue-receipt" data-id="'+r.id+'">Emitir</button>':
+   '<button type="button" class="secondary" data-action="receipt-pdf" data-id="'+r.id+'">PDF</button><button type="button" class="secondary" data-action="receipt-share" data-id="'+r.id+'">Compartir</button>'+(receiptBalance(r)>0?'<button type="button" data-action="collect-receipt" data-id="'+r.id+'">Registrar cobro</button>':'');
+  openDialog(r.number,'Comprobante no fiscal',
+   '<div class="kpi-line"><span>Cliente</span><strong>'+esc(clientName(r.clientId))+'</strong></div>'+
+   '<div class="kpi-line"><span>Moto</span><strong>'+esc(bikeName(r.bikeId))+'</strong></div>'+
+   '<div class="kpi-line"><span>Estado</span>'+statusBadge(receiptStatus(r))+'</div>'+
+   '<div class="kpi-line"><span>Total</span><strong>'+money(documentTotal(r))+'</strong></div>'+
+   '<div class="kpi-line"><span>Cobrado</span><strong>'+money(receiptPaid(r))+'</strong></div>'+
+   '<div class="kpi-line"><span>Saldo</span><strong>'+money(receiptBalance(r))+'</strong></div>'+
+   (r.workDescription?'<p><strong>Trabajo realizado:</strong> '+esc(r.workDescription)+'</p>':'')+
+   '<div class="hero-actions">'+draftButtons+'</div><h3 style="margin-top:18px">Renglones</h3>'+documentItemsHtml('receipt',r),
+   ()=>{},false
+  );return}
+ if(a==='issue-receipt'){const r=byId('receipts',id);if(r)issueReceipt(r);return}
+ if(a==='collect-receipt'){const r=byId('receipts',id);if(r)registerReceiptPayment(r);return}
+ if(a==='receipt-pdf'){const r=byId('receipts',id);if(r)downloadReceiptPdf(r);return}
+ if(a==='receipt-share'){const r=byId('receipts',id);if(r)shareReceipt(r);return}
  if(a==='new-transaction'){openDialog('Nuevo movimiento','Caja',`<div class="form-grid">${field('Fecha','date',today(),'date')}${selectField('Tipo','type',[['income','Ingreso'],['expense','Gasto']])}${field('Categoría','category','','text','required')}${field('Descripción','description','','text','required')}${field('Importe','amount','','number','min="0.01" step="0.01"')}${selectField('Medio','method',paymentMethodOptions())}${field('Referencia','reference')}</div>`,f=>{db.transactions.push({id:uid(),date:f.get('date'),type:f.get('type'),category:f.get('category'),description:f.get('description'),amount:num(f.get('amount')),method:f.get('method'),reference:f.get('reference')});save('Movimiento registrado.')});return}
  if(a==='whatsapp-reminder'){const r=byId('serviceRecords',id),c=byId('clients',r.clientId),b=byId('bikes',r.bikeId);const text=`Hola ${c?.name?.split(' ')[0]||''}. Te escribimos de ${db.settings.businessName} para recordarte el servicio ${r.description} de tu ${b?`${b.brand} ${b.model}`:'moto'}. Próximo: ${r.nextDate?dateLabel(r.nextDate):''}${r.nextKm?` / ${Number(r.nextKm).toLocaleString('es-AR')} km`:''}. Cuando quieras coordinamos un turno.`;window.open(`https://wa.me/${String(c?.phone||'').replace(/\D/g,'')}?text=${encodeURIComponent(text)}`,'_blank');return}
  if(a==='download-import-template'){downloadImportTemplate();return}
