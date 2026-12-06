@@ -567,7 +567,7 @@ function documentItemsHtml(type,doc){
  items.map(i=>'<tr><td><span class="badge">'+esc(itemKindLabel(i.kind))+'</span></td><td>'+esc(i.description)+'</td><td>'+num(i.qty||1).toLocaleString('es-AR')+'</td><td>'+money(i.unitPrice)+'</td><td>'+(num(i.discountPct)?num(i.discountPct).toFixed(1)+'%':'—')+'</td><td><strong>'+money(itemTotal(i))+'</strong></td><td><div class="table-actions"><button type="button" class="secondary" data-action="edit-doc-item" data-id="'+type+'|'+doc.id+'|'+i.id+'">Editar</button><button type="button" class="ghost" data-action="remove-doc-item" data-id="'+type+'|'+doc.id+'|'+i.id+'">Quitar</button></div></td></tr>').join('')+
  '</tbody></table></div>';
 }
-function documentByType(type,id){return type==='quote'?byId('quotes',id):byId('workOrders',id)}
+function documentByType(type,id){return type==='quote'?byId('quotes',id):type==='receipt'?byId('receipts',id):byId('workOrders',id)}
 function catalogOptions(selected){
  const opts=[['free','Renglón libre']];
  for(const p of db.products)opts.push(['product|'+p.id,'Producto · '+p.name+' · '+money(p.price)]);
@@ -576,10 +576,11 @@ function catalogOptions(selected){
 }
 function openDocumentItem(type,docId,itemId){
  const doc=documentByType(type,docId);if(!doc)return;
+ if(type==='receipt'&&doc.issuedAt){alert('El comprobante ya fue emitido y no se puede modificar.');return}
  if(!Array.isArray(doc.items))doc.items=[];
  const item=itemId?doc.items.find(x=>x.id===itemId):null;
  const source=item?.kind==='product'?'product|'+item.refId:item?.kind==='service'?'service|'+item.refId:'free';
- openDialog(item?'Editar renglón':'Agregar renglón',type==='quote'?'Presupuesto':'Orden de trabajo',
+ openDialog(item?'Editar renglón':'Agregar renglón',type==='quote'?'Presupuesto':type==='receipt'?'Comprobante':'Orden de trabajo',
   '<div class="form-grid">'+
   selectField('Origen','source',catalogOptions(),source)+
   field('Cantidad','qty',item?.qty??1,'number','min="0.01" step="0.01"')+
@@ -645,7 +646,7 @@ function applyReceiptStock(r){
  }
  if(shortages.length){alert('No se puede emitir todavía porque falta stock:\n\n'+shortages.join('\n'));return false}
  for(const i of r.items||[]){
-  if(i.kind!=='product'||!i.refId)continue;
+  if(i.kind!=='product'||!i.refId||i.stockSource==='order')continue;
   const p=byId('products',i.refId),q=num(i.qty);
   if(!p||!q)continue;
   p.stock=num(p.stock)-q;
