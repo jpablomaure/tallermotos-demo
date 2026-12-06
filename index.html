@@ -382,7 +382,16 @@ function statusBadge(status){const map={received:['Ingresó','blue'],diagnosing:
 function initNav(){
  const desktop=$('#desktopNav'); desktop.innerHTML=NAV.map(([id,ic,label])=>`<button data-nav="${id}"><span class="nav-icon">${ic}</span>${label}</button>`).join('');
  const mobile=$('#mobileNav'); const defs=[['dashboard','⌂','Panel'],['orders','🔧','Trabajos'],['products','▦','Stock'],['cash','💵','Caja'],['more','•••','Más']]; mobile.innerHTML=defs.map(([id,ic,label])=>`<button data-nav="${id}"><span class="nav-icon">${ic}</span><span>${label}</span></button>`).join('');
- document.addEventListener('click',e=>{const n=e.target.closest('[data-nav]');if(!n)return;if(n.dataset.nav==='more'){showMore();return}const dlg=$('#formDialog');if(dlg?.open&&n.closest('#formDialog'))dlg.close();navigate(n.dataset.nav)});
+ document.addEventListener('click',e=>{
+  const n=e.target.closest('[data-nav]');if(!n)return;
+  if(n.dataset.nav==='more'){showMore();return}
+  const dlg=$('#formDialog');
+  if(dlg?.open&&n.closest('#formDialog')){
+   if(dialogHasUnsavedChanges()){alert('Primero guardá o cancelá los cambios antes de salir de esta pantalla.');return}
+   dlg.dataset.trackDirty='';dlg.dataset.initialForm='';dlg.close();
+  }
+  navigate(n.dataset.nav);
+ });
 }
 function businessInitials(name){
  const parts=String(name||'Taller de Motos').trim().split(/\s+/).filter(Boolean);
@@ -406,7 +415,22 @@ function refreshBusinessIdentity(){
  apply('sidebarBusinessMark','brand-logo','brand-mark');
  apply('topbarBusinessMark','topbar-business-logo','topbar-business-fallback');
 }
-function navigate(view){currentView=view;const item=NAV.find(n=>n[0]===view)||NAV[0];$('#viewEyebrow').textContent=item[2];$('#viewTitle').textContent=item[3];$$('[data-nav]').forEach(b=>b.classList.toggle('active',b.dataset.nav===view));render()}
+let appHistoryReady=false;
+function navigate(view,opts={}){
+ const target=NAV.some(n=>n[0]===view)?view:'dashboard';
+ if(!opts.fromHistory){
+  const state={tallerApp:true,view:target};
+  if(!appHistoryReady||opts.replace)history.replaceState(state,'',location.href);
+  else if(target!==currentView)history.pushState(state,'',location.href);
+  appHistoryReady=true;
+ }
+ currentView=target;
+ const item=NAV.find(n=>n[0]===target)||NAV[0];
+ $('#viewEyebrow').textContent=item[2];
+ $('#viewTitle').textContent=item[3];
+ $('[data-nav]').forEach(b=>b.classList.toggle('active',b.dataset.nav===target));
+ render();
+}
 function showMore(){
  const groups=[
   ['Clientes y ventas',['clients','quotes','receipts','cash']],
@@ -420,7 +444,8 @@ function bindView(){
  $$('[data-action]').forEach(el=>el.onclick=()=>action(el.dataset.action,el.dataset.id));
  $$('[data-filter]').forEach(el=>el.onclick=()=>{const t=el.dataset.filter; if(t==='low-stock')navigate('products'); else if(t==='open-orders')navigate('orders'); else navigate(t)});
  const search=$('[data-search]'); if(search)search.oninput=()=>filterRows(search.value);
- $$('[data-period-mode]').forEach(el=>el.onclick=()=>{managementPeriod.mode=el.dataset.periodMode;render()});
+ const orderFilter=$('#orderStatusFilter');if(orderFilter)orderFilter.onchange=()=>{orderStatusFilter=orderFilter.value;render()};
+ $('[data-period-mode]').forEach(el=>el.onclick=()=>{managementPeriod.mode=el.dataset.periodMode;render()});
 }
 function filterRows(q){q=q.toLowerCase();$$('[data-rowtext]').forEach(el=>el.classList.toggle('hidden',!el.dataset.rowtext.toLowerCase().includes(q)))}
 
@@ -455,7 +480,14 @@ clients(){return `<div class="hero-row"><div><h2>Clientes y motos</h2><p class="
  products(){return `<div class="hero-row"><div><h2>Artículos, costos y márgenes</h2><p class="muted small">Stock físico, comprometido en trabajos y disponible para nuevas ventas.</p></div><div class="hero-actions"><button class="secondary" data-action="scan-find-product">📷 Escanear</button><button data-action="new-product">+ Artículo</button></div></div><div class="toolbar"><div class="search"><input data-search placeholder="Buscar código, barra, descripción, marca…"></div></div><section class="panel"><div class="table-wrap"><table><thead><tr><th>Código</th><th>Artículo</th><th>Físico</th><th>Comprometido</th><th>Disponible</th><th>Costo prom.</th><th>Venta</th><th>Margen</th><th></th></tr></thead><tbody>${db.products.map(p=>{const committed=productCommitted(p.id),available=productAvailable(p.id);return `<tr data-rowtext="${esc(`${p.code} ${p.barcode} ${p.name} ${p.brand} ${p.category}`)}"><td><strong>${esc(p.code)}</strong><br><span class="small muted">${esc(p.barcode||'')}</span></td><td><strong>${esc(p.name)}</strong><br><span class="small muted">${esc(p.brand||'')} · ${esc(p.category||'')}</span></td><td>${num(p.stock).toLocaleString('es-AR')} ${esc(p.unit||'u.')}</td><td>${committed?'<span class="badge warn">'+committed.toLocaleString('es-AR')+'</span>':'0'}</td><td><strong class="${available<=num(p.minStock)?'negative':'positive'}">${available.toLocaleString('es-AR')}</strong>${available<=num(p.minStock)?' <span class="badge danger">bajo</span>':''}</td><td>${money(p.avgCost)}</td><td>${money(p.price)}</td><td class="${marginPct(p)<db.settings.targetMargin?'negative':'positive'}">${marginPct(p).toFixed(1)}%</td><td><button class="secondary" data-action="edit-product" data-id="${p.id}">Editar</button></td></tr>`}).join('')}</tbody></table></div></section>`},
 purchases(){return `<div class="hero-row"><div><h2>Compras y proveedores</h2><p class="muted small">La compra actualiza stock y queda pendiente hasta que registres uno o más pagos.</p></div><div class="hero-actions"><button class="secondary" data-action="new-supplier">+ Proveedor</button><button data-action="new-purchase">+ Compra</button></div></div><div class="grid-2"><section class="panel"><div class="panel-head"><h3>Proveedores</h3></div>${db.suppliers.map(s=>`<div class="kpi-line"><div><strong>${esc(s.name)}</strong><div class="small muted">${esc(s.phone||'')} · ${esc(s.email||'')}</div></div><button class="secondary" data-action="edit-supplier" data-id="${s.id}">Editar</button></div>`).join('')||'<div class="empty">Sin proveedores</div>'}</section><section class="panel"><div class="panel-head"><h3>Compras</h3></div>${db.purchases.length?db.purchases.slice().reverse().map(p=>`<div class="kpi-line"><div><strong>${dateLabel(p.date)} · ${esc(supplierName(p.supplierId))}</strong><div class="small muted">${esc(p.reference||'Sin referencia')} · Total ${money(p.total)} · Pagado ${money(purchasePaid(p))}</div></div><div class="table-actions">${statusBadge(purchaseStatus(p))}<button class="secondary" data-action="edit-purchase" data-id="${p.id}">Editar</button><button class="secondary" data-action="pay-purchase" data-id="${p.id}" ${purchaseBalance(p)<=0?'disabled':''}>Pagar</button></div></div>`).join(''):'<div class="empty">Todavía no hay compras.</div>'}</section></div>`},
 services(){return `<div class="hero-row"><div><h2>Servicios y mantenimientos</h2><p class="muted small">Precios, costos estimados y periodicidad por km/tiempo.</p></div><button data-action="new-service">+ Servicio</button></div><div class="cards">${db.services.map(s=>`<article class="card"><h3>${esc(s.name)}</h3><p>Precio: <strong>${money(s.price)}</strong> · costo est.: ${money(s.estimatedCost)}</p><p>Cada ${s.intervalKm?`${Number(s.intervalKm).toLocaleString('es-AR')} km`: '—'} / ${s.intervalMonths?`${s.intervalMonths} meses`:'—'}</p><div class="card-footer"><span class="badge">Margen estimado ${s.price?(((s.price-s.estimatedCost)/s.price)*100).toFixed(0):0}%</span><button class="secondary" data-action="edit-service" data-id="${s.id}">Editar</button></div></article>`).join('')}</div>`},
- orders(){const rows=db.workOrders.slice().sort((a,b)=>b.date.localeCompare(a.date));return `<div class="hero-row"><div><h2>Órdenes de trabajo</h2><p class="muted small">Los productos de órdenes abiertas quedan comprometidos; al pasar a Terminado se descuentan del stock físico.</p></div><div class="hero-actions"><button class="secondary" data-action="collect-client">Cobrar cliente</button><button data-action="new-order">+ Orden de trabajo</button></div></div><section class="panel"><div class="table-wrap"><table><thead><tr><th>OT</th><th>Fecha</th><th>Cliente / Moto</th><th>Km</th><th>Motivo</th><th>Total</th><th>Estado</th><th></th></tr></thead><tbody>${rows.map(o=>{const r=receiptForOrder(o.id);const chargeLabel=r?.issuedAt&&receiptBalance(r)<=0.01?'Cobrado':'Cobrar';return `<tr><td><strong>${esc(o.number)}</strong></td><td>${dateLabel(o.date)}</td><td>${esc(clientName(o.clientId))}<br><span class="small muted">${esc(bikeName(o.bikeId))}</span></td><td>${Number(o.km||0).toLocaleString('es-AR')}</td><td>${esc(o.reportedIssue)}</td><td>${money(documentTotal(o))}</td><td>${statusBadge(o.status)}</td><td><div class="table-actions"><button class="secondary" data-action="edit-order" data-id="${o.id}">Abrir</button><button class="secondary" data-action="quick-order-status" data-id="${o.id}">Estado</button><button data-action="collect-order" data-id="${o.id}" ${r?.issuedAt&&receiptBalance(r)<=0.01?'class="secondary"':''}>${chargeLabel}</button></div></td></tr>`}).join('')}</tbody></table></div></section>`},
+ orders(){
+ const all=db.workOrders.slice().sort((a,b)=>b.date.localeCompare(a.date));
+ const matches=o=>orderStatusFilter==='all'?true:orderStatusFilter==='open'?!['delivered','cancelled'].includes(o.status):o.status===orderStatusFilter;
+ const rows=all.filter(matches);
+ const opts=[['open','Abiertas'],['all','Todas'],['received','Ingresó'],['diagnosing','Diagnóstico'],['quoted','Presupuestado'],['approved','Autorizado'],['repairing','En reparación'],['ready','Terminado'],['delivered','Entregado'],['cancelled','Cancelado']];
+ return `<div class="hero-row"><div><h2>Órdenes de trabajo</h2><p class="muted small">Los productos de órdenes abiertas quedan comprometidos; al pasar a Terminado se descuentan del stock físico.</p></div><div class="hero-actions"><button class="secondary" data-action="collect-client">Cobrar cliente</button><button data-action="new-order">+ Orden de trabajo</button></div></div>
+ <div class="toolbar"><div class="search"><input data-search placeholder="Buscar OT, cliente, moto, patente…"></div><label class="field" style="min-width:180px"><span>Estado</span><select id="orderStatusFilter">${opts.map(o=>`<option value="${o[0]}" ${o[0]===orderStatusFilter?'selected':''}>${o[1]}</option>`).join('')}</select></label></div>
+ <section class="panel"><div class="panel-head"><h3>${opts.find(x=>x[0]===orderStatusFilter)?.[1]||'Órdenes'}</h3><span class="small muted">${rows.length} de ${all.length}</span></div><div class="table-wrap"><table><thead><tr><th>OT</th><th>Fecha</th><th>Cliente / Moto</th><th>Km</th><th>Motivo</th><th>Total</th><th>Estado</th><th></th></tr></thead><tbody>${rows.map(o=>{const r=receiptForOrder(o.id),locked=!!r;const chargeLabel=r?.issuedAt&&receiptBalance(r)<=0.01?'Cobrado':'Cobrar';return `<tr data-rowtext="${esc([o.number,clientName(o.clientId),bikeName(o.bikeId),o.reportedIssue].join(' '))}"><td><strong>${esc(o.number)}</strong></td><td>${dateLabel(o.date)}</td><td>${esc(clientName(o.clientId))}<br><span class="small muted">${esc(bikeName(o.bikeId))}</span></td><td>${Number(o.km||0).toLocaleString('es-AR')}</td><td>${esc(o.reportedIssue)}</td><td>${money(documentTotal(o))}</td><td>${statusBadge(o.status)}</td><td><div class="table-actions"><button class="secondary" data-action="edit-order" data-id="${o.id}">${locked?'Ver':'Editar'}</button><button class="secondary" data-action="quick-order-status" data-id="${o.id}">Estado</button><button data-action="collect-order" data-id="${o.id}" ${r?.issuedAt&&receiptBalance(r)<=0.01?'class="secondary"':''}>${chargeLabel}</button></div></td></tr>`}).join('')||'<tr><td colspan="8" class="empty">No hay órdenes con este filtro.</td></tr>'}</tbody></table></div></section>`},
 quotes(){return `<div class="hero-row"><div><h2>Presupuestos</h2><p class="muted small">Productos, servicios y conceptos libres. El total se calcula desde los renglones.</p></div><button data-action="new-quote">+ Presupuesto</button></div>${db.quotes.length?`<div class="cards">${db.quotes.map(q=>`<article class="card"><h3>${esc(q.number)}</h3><p>${esc(clientName(q.clientId))} · ${esc(bikeName(q.bikeId))}</p><p>${statusBadge(q.status)}</p><div class="card-footer"><span class="money">${money(documentTotal(q))}</span><div class="table-actions"><button class="secondary" data-action="view-quote" data-id="${q.id}">Abrir</button><button class="secondary" data-action="quote-pdf" data-id="${q.id}">PDF</button><button data-action="quote-share" data-id="${q.id}">Compartir</button></div></div></article>`).join('')}</div>`:'<section class="panel"><div class="empty">Todavía no hay presupuestos.</div></section>'}`},
  receipts(){const rows=(db.receipts||[]).slice().sort((a,b)=>(b.date||'').localeCompare(a.date||''));return `<div class="hero-row"><div><h2>Comprobantes no fiscales</h2><p class="muted small">Trabajos terminados, ventas directas, saldos pendientes y cobros.</p></div><div class="hero-actions"><button class="secondary" data-action="collect-client">Registrar cobro</button><button data-action="new-receipt">+ Venta / comprobante</button></div></div><section class="panel"><div class="table-wrap"><table><thead><tr><th>Comprobante</th><th>Fecha</th><th>Cliente</th><th>Total</th><th>Cobrado</th><th>Saldo</th><th>Estado</th><th></th></tr></thead><tbody>${rows.map(r=>`<tr><td><strong>${esc(r.number)}</strong><br><span class="small muted">${receiptOrderIds(r).length>1?receiptOrderIds(r).length+' OT':(r.workOrderId?'Desde OT':'Venta directa')}</span></td><td>${dateLabel(r.date)}</td><td>${esc(clientName(r.clientId))}</td><td>${money(documentTotal(r))}</td><td>${money(receiptPaid(r))}</td><td>${money(receiptBalance(r))}</td><td>${statusBadge(receiptStatus(r))}</td><td><button class="secondary" data-action="view-receipt" data-id="${r.id}">Abrir</button></td></tr>`).join('')||'<tr><td colspan="8" class="empty">Todavía no hay comprobantes.</td></tr>'}</tbody></table></div></section>`},
 cash(){const r=reportSnapshot();return `<div class="hero-row"><div><h2>Caja y flujo de fondos</h2><p class="muted small">Sólo dinero efectivamente cobrado o pagado.</p></div><div class="hero-actions"><button class="secondary" data-action="export-cash-excel">Excel</button><button class="secondary" data-action="export-cash-pdf">PDF</button><button class="secondary" data-action="owner-draw">Retiro / sueldo</button><button data-action="new-transaction">+ Movimiento</button></div></div>${periodControlsHtml()}<div class="metrics"><div class="metric"><span>Entradas del período</span><strong>${money(r.cashIn)}</strong></div><div class="metric"><span>Salidas del período</span><strong>${money(r.cashOut)}</strong></div><div class="metric primary"><span>Flujo neto</span><strong>${money(r.cashNet)}</strong></div><div class="metric"><span>Retiros del titular</span><strong>${money(r.ownerDraw)}</strong></div><div class="metric"><span>Inversiones</span><strong>${money(r.investments)}</strong></div></div><section class="panel"><div class="panel-head"><h3>Movimientos del período</h3><span class="small muted">${esc(managementPeriodLabel())}</span></div>${txTable(r.tx.slice().sort((a,b)=>b.date.localeCompare(a.date)))}</section>`},
@@ -509,23 +541,47 @@ function txTable(rows){return `<div class="table-wrap"><table><thead><tr><th>Fec
 
 function field(label,name,value='',type='text',extra=''){return `<label class="field"><span>${label}</span><input name="${name}" type="${type}" value="${esc(value)}" ${extra}></label>`}
 function selectField(label,name,opts,value=''){return `<label class="field"><span>${label}</span><select name="${name}">${opts.map(o=>`<option value="${esc(o[0])}" ${String(o[0])===String(value)?'selected':''}>${esc(o[1])}</option>`).join('')}</select></label>`}
+function formSnapshot(form){
+ const out=[];
+ for(const el of form?.elements||[]){
+  if(!el.name||el.disabled)continue;
+  if((el.type==='checkbox'||el.type==='radio')&&!el.checked)continue;
+  out.push([el.name,String(el.value??'')]);
+ }
+ return JSON.stringify(out);
+}
+function dialogHasUnsavedChanges(){
+ const d=$('#formDialog'),form=$('#dialogForm');
+ return !!(d?.open&&d.dataset.trackDirty==='1'&&form&&d.dataset.initialForm!==formSnapshot(form));
+}
+async function requestDialogClose(){
+ const d=$('#formDialog');
+ if(!d?.open||d.dataset.saving==='1')return false;
+ if(dialogHasUnsavedChanges()){
+  const saveChanges=confirm('Hay cambios sin guardar. ¿Querés guardarlos antes de cerrar?\n\nAceptar = Guardar\nCancelar = Descartar');
+  if(saveChanges){$('#dialogSave').click();return false}
+ }
+ d.dataset.trackDirty='';d.dataset.initialForm='';d.close();return true;
+}
 function openDialog(title,eyebrow,body,onSave,showSave=true,saveLabel='Guardar'){
- const dlg=$('#formDialog'),saveBtn=$('#dialogSave'),cancelBtn=$('#dialogCancel');
+ const dlg=$('#formDialog'),saveBtn=$('#dialogSave'),cancelBtn=$('#dialogCancel'),formEl=$('#dialogForm');
  $('#dialogTitle').textContent=title;
  $('#dialogEyebrow').textContent=eyebrow;
  $('#dialogBody').innerHTML=body;
  saveBtn.classList.toggle('hidden',!showSave);
  saveBtn.disabled=false;saveBtn.textContent=saveLabel;saveBtn.dataset.label=saveLabel;dlg.dataset.saving='';
  if(cancelBtn)cancelBtn.textContent=showSave?'Cancelar':'Cerrar';
+ dlg.dataset.trackDirty=showSave?'1':'';
+ dlg.dataset.initialForm=formSnapshot(formEl);
  saveBtn.onclick=async()=>{
    if(dlg.dataset.saving==='1')return;
-   const formEl=$('#dialogForm');
    if(!formEl.reportValidity())return;
    dlg.dataset.saving='1';saveBtn.disabled=true;saveBtn.textContent='Guardando…';
    try{
      const form=new FormData(formEl);
      const result=await onSave(form);
      if(result!==false){
+       dlg.dataset.trackDirty='';dlg.dataset.initialForm='';
        if(dlg.open)dlg.close();
        return;
      }
@@ -539,8 +595,10 @@ function openDialog(title,eyebrow,body,onSave,showSave=true,saveLabel='Guardar')
  $$('#dialogBody [data-action]').forEach(el=>el.onclick=()=>action(el.dataset.action,el.dataset.id));
  $$('#dialogBody .template-token').forEach(el=>el.onclick=()=>insertTemplateToken(el.dataset.token));
  if(!dlg.open)dlg.showModal();
+ dlg.dataset.initialForm=formSnapshot(formEl);
 }
-$('#dialogClose').onclick=$('#dialogCancel').onclick=()=>{const d=$('#formDialog');d.dataset.saving='';const b=$('#dialogSave');b.disabled=false;b.textContent=b.dataset.label||'Guardar';d.close()};
+$('#dialogClose').onclick=$('#dialogCancel').onclick=()=>requestDialogClose();
+$('#formDialog').addEventListener('cancel',e=>{e.preventDefault();requestDialogClose()});
 function readFileAsDataURL(file){return new Promise((resolve,reject)=>{const r=new FileReader();r.onload=()=>resolve(r.result);r.onerror=reject;r.readAsDataURL(file)})}
 function formatQuoteMessage(q){
  const client=byId('clients',q.clientId),bike=byId('bikes',q.bikeId),s=db.settings;
@@ -2008,26 +2066,21 @@ function action(a,id){
  if(a==='edit-order'){
   const o=byId('workOrders',id);if(!o)return;
   const linked=orderLinkedReceipt(o),locked=!!linked;
-  const buttons='<div class="hero-actions">'+
-   (!locked?'<button type="button" class="secondary" data-action="edit-order-data" data-id="'+o.id+'">Editar datos</button>':'')+
-   (!locked&&!o.stockApplied?'<button type="button" data-action="add-doc-item" data-id="order|'+o.id+'">+ Producto / servicio</button>':'')+
-   (!locked&&!o.stockApplied?'<button type="button" class="secondary" data-action="complete-order" data-id="'+o.id+'">Marcar terminado</button>':'')+
-   (!locked&&orderConsumesStockStatus(o.status)?'<button type="button" data-action="generate-receipt" data-id="'+o.id+'">Generar comprobante</button>':'')+
-   (linked?'<button type="button" class="secondary" data-action="view-receipt" data-id="'+linked.id+'">Ver '+esc(linked.number)+'</button>':'')+
-   (locked&&o.status==='ready'?'<button type="button" data-action="mark-order-delivered" data-id="'+o.id+'">Marcar entregado</button>':'')+
-   '</div>';
-  openDialog(o.number,'Orden de trabajo',
-   '<div class="kpi-line"><span>Cliente</span><strong>'+esc(clientName(o.clientId))+'</strong></div>'+
-   '<div class="kpi-line"><span>Moto</span><strong>'+esc(bikeName(o.bikeId))+'</strong></div>'+
-   '<div class="kpi-line"><span>Estado</span>'+statusBadge(o.status)+'</div>'+
-   '<div class="kpi-line"><span>Total</span><strong>'+money(documentTotal(o))+'</strong></div>'+
-   (locked?'<div class="notice">'+esc(orderLockMessage(o))+' El contenido comercial de esta orden ya no se puede modificar. Sólo puede marcarse como Entregado.</div>':'')+
-   buttons+'<h3 style="margin-top:18px">Renglones</h3>'+documentItemsHtml('order',o),
-   ()=>{},false
-  );return}
- if(a==='edit-order-data'){
-  const o=byId('workOrders',id);if(!o)return;
-  if(orderCommercialLocked(o)){alert(orderLockMessage(o)+' La orden ya no puede editarse.');return}
+  if(locked){
+   const buttons='<div class="hero-actions">'+
+    '<button type="button" class="secondary" data-action="view-receipt" data-id="'+linked.id+'">Ver '+esc(linked.number)+'</button>'+
+    (o.status==='ready'?'<button type="button" data-action="mark-order-delivered" data-id="'+o.id+'">Marcar entregado</button>':'')+
+    '</div>';
+   openDialog(o.number,'Orden de trabajo',
+    '<div class="kpi-line"><span>Cliente</span><strong>'+esc(clientName(o.clientId))+'</strong></div>'+
+    '<div class="kpi-line"><span>Moto</span><strong>'+esc(bikeName(o.bikeId))+'</strong></div>'+
+    '<div class="kpi-line"><span>Estado</span>'+statusBadge(o.status)+'</div>'+
+    '<div class="kpi-line"><span>Total</span><strong>'+money(documentTotal(o))+'</strong></div>'+
+    '<div class="notice">'+esc(orderLockMessage(o))+' El contenido comercial de esta orden ya no se puede modificar. Sólo puede marcarse como Entregado.</div>'+
+    buttons+'<h3 style="margin-top:18px">Renglones</h3>'+documentItemsHtml('order',o),
+    ()=>{},false
+   );return;
+  }
   const opts=orderStatusOptions(o);
   openDialog('Editar '+o.number,'Orden de trabajo',
    '<div class="form-grid">'+
@@ -2038,23 +2091,30 @@ function action(a,id){
    selectField('Estado','status',opts,o.status)+
    '<label class="field full"><span>Motivo informado</span><textarea name="reportedIssue" rows="3">'+esc(o.reportedIssue||'')+'</textarea></label>'+
    '<label class="field full"><span>Diagnóstico / trabajo realizado</span><textarea name="diagnosis" rows="3">'+esc(o.diagnosis||'')+'</textarea></label>'+
-   '<label class="field full"><span>Notas internas</span><textarea name="notes" rows="3">'+esc(o.notes||'')+'</textarea></label></div>',
+   '<label class="field full"><span>Notas internas</span><textarea name="notes" rows="3">'+esc(o.notes||'')+'</textarea></label></div>'+
+   '<div class="hero-actions" style="margin-top:14px"><button type="button" class="secondary" data-action="add-doc-item" data-id="order|'+o.id+'">+ Producto / servicio</button>'+
+   (orderConsumesStockStatus(o.status)?'<button type="button" class="secondary" data-action="generate-receipt" data-id="'+o.id+'">Generar comprobante</button>':'')+'</div>'+
+   '<h3 style="margin-top:18px">Renglones</h3>'+documentItemsHtml('order',o),
    fd=>{
-    const old={...o},target=fd.get('status');
+    const target=fd.get('status'),clientId=fd.get('clientId'),bikeId=fd.get('bikeId'),bike=byId('bikes',bikeId);
+    if(bike&&bike.clientId!==clientId){alert('La moto elegida pertenece a otro cliente.');return false}
     if(o.stockApplied&&!orderConsumesStockStatus(target)){alert('La orden ya consumió stock y no puede volver a un estado abierto.');return false}
-    Object.assign(o,{date:fd.get('date'),clientId:fd.get('clientId'),bikeId:fd.get('bikeId'),km:num(fd.get('km')),reportedIssue:fd.get('reportedIssue'),diagnosis:fd.get('diagnosis'),status:target,notes:fd.get('notes')});
+    const old={...o};
+    Object.assign(o,{date:fd.get('date'),clientId,bikeId,km:num(fd.get('km')),reportedIssue:fd.get('reportedIssue'),diagnosis:fd.get('diagnosis'),status:target,notes:fd.get('notes')});
     if(orderConsumesStockStatus(target)&&!o.stockApplied&&!consumeOrderStock(o)){Object.assign(o,old);return false}
-    const bike=byId('bikes',o.bikeId);if(bike&&o.km>bike.currentKm)bike.currentKm=o.km;save('Orden actualizada.');setTimeout(()=>action('edit-order',o.id),0);return true;
-   },true,'Guardar cambios'
+    if(bike&&o.km>bike.currentKm)bike.currentKm=o.km;
+    save('Orden actualizada.');return true;
+   },true,'Guardar'
   );return}
+ if(a==='edit-order-data'){action('edit-order',id);return}
  if(a==='complete-order'){
   const o=byId('workOrders',id);if(!o)return;
   if(orderCommercialLocked(o)){alert(orderLockMessage(o)+' La orden ya no puede modificarse.');return}
   const old=o.status;o.status='ready';
   if(!consumeOrderStock(o)){o.status=old;return}
   save('Orden terminada y stock consumido.');setTimeout(()=>action('edit-order',o.id),0);return}
- if(a==='generate-receipt'){generateReceiptFromOrder(id);return}
- if(a==='add-doc-item'){const parts=String(id||'').split('|');openDocumentItem(parts[0],parts[1]);return}
+ if(a==='generate-receipt'){if(dialogHasUnsavedChanges()){alert('Primero guardá o cancelá los cambios de la orden antes de generar el comprobante.');return}generateReceiptFromOrder(id);return}
+ if(a==='add-doc-item'){const parts=String(id||'').split('|');if(parts[0]==='order'&&dialogHasUnsavedChanges()){alert('Primero guardá o cancelá los cambios de la orden antes de editar sus renglones.');return}openDocumentItem(parts[0],parts[1]);return}
  if(a==='edit-doc-item'){const parts=String(id||'').split('|');openDocumentItem(parts[0],parts[1],parts[2]);return}
  if(a==='remove-doc-item'){
   const parts=String(id||'').split('|'),type=parts[0],docId=parts[1],itemId=parts[2],doc=documentByType(type,docId);if(!doc)return;
@@ -2222,7 +2282,28 @@ window.addEventListener('load',checkForUpdates);
 window.addEventListener('online',checkForUpdates);
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')checkForUpdates()});
 setInterval(checkForUpdates,300000);
-initNav();navigate('dashboard');
+initNav();
+history.replaceState({tallerApp:true,view:'dashboard',root:true},'',location.href);
+history.pushState({tallerApp:true,view:'dashboard'},'',location.href);
+appHistoryReady=true;
+navigate('dashboard',{fromHistory:true});
+window.addEventListener('popstate',e=>{
+ const dlg=$('#formDialog');
+ if(dlg?.open){
+  history.pushState({tallerApp:true,view:currentView},'',location.href);
+  requestDialogClose();
+  return;
+ }
+ if(e.state?.tallerApp){
+  if(e.state.root){
+   history.pushState({tallerApp:true,view:'dashboard'},'',location.href);
+   navigate('dashboard',{fromHistory:true});
+  }else navigate(e.state.view||'dashboard',{fromHistory:true});
+ }else{
+  history.pushState({tallerApp:true,view:currentView||'dashboard'},'',location.href);
+  navigate(currentView||'dashboard',{fromHistory:true});
+ }
+});
 
 </script>
 </body>
