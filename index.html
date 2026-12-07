@@ -864,11 +864,17 @@ function plSale(cost,mode,pct,current){
  return plRound(mode==='margin'?cost/(1-pct/100):cost*(1+pct/100));
 }
 function plSupplierPrice(p,supplierId){return (p?.supplierPrices||[]).find(x=>x.supplierId===supplierId)}
-function plMatch(products,supplierId,code){
+function plIndex(products,supplierId){
+ const internal=new Map(),fallback=new Map(),linked=new Map();
+ const add=(map,code,p)=>{const k=plCode(code);if(!k)return;const arr=map.get(k)||[];if(!arr.includes(p))arr.push(p);map.set(k,arr)};
+ for(const p of products){add(internal,p.code,p);add(fallback,p.code,p);add(fallback,p.barcode,p);for(const x of p.supplierPrices||[])if(x.supplierId===supplierId)add(linked,x.code,p)}
+ return {internal,fallback,linked};
+}
+function plMatch(products,supplierId,code,index=plIndex(products,supplierId)){
  const c=plCode(code);if(!c)return null;
- const linked=products.filter(p=>(p.supplierPrices||[]).some(x=>x.supplierId===supplierId&&plCode(x.code)===c));
+ const linked=index.linked.get(c)||[];
  if(linked.length)return linked.length===1?{product:linked[0],via:'Código proveedor'}:null;
- const internal=products.filter(p=>plCode(p.code)===c||plCode(p.barcode)===c);
+ const internal=index.fallback.get(c)||[];
  return internal.length===1?{product:internal[0],via:plCode(internal[0].code)===c?'Código interno':'Código de barras'}:null;
 }
 function plPrepare(data,rows,options){
@@ -876,7 +882,7 @@ function plPrepare(data,rows,options){
  const supplier=data.suppliers.find(x=>x.id===options.supplierId);
  if(!supplier)return {errors:['Proveedor inválido.'],changes};
  if(options.mode!=='keep'&&!Number.isFinite(plSale(100,options.mode,options.pct,0)))return {errors:['Porcentaje inválido. El margen debe ser menor al 100%.'],changes};
- const counts=new Map();for(const r of rows)if(plCode(r.code))counts.set(plCode(r.code),(counts.get(plCode(r.code))||0)+1);
+ const index=plIndex(data.products,options.supplierId),counts=new Map();for(const r of rows)if(plCode(r.code))counts.set(plCode(r.code),(counts.get(plCode(r.code))||0)+1);
  for(const r of rows){
   if(r.action==='skip')continue;
   const code=plCode(r.code),prefix='Fila '+r.row+': ';
@@ -884,14 +890,14 @@ function plPrepare(data,rows,options){
   if(!Number.isFinite(r.cost)||r.cost<=0||plRound(r.cost)<=0){errors.push(prefix+'precio inválido; debe ser mayor a cero.');continue}
   const internal=String(r.internal??'').trim(),key=plCode(internal);let p=null;
   if(r.action==='update'){
-   const matches=data.products.filter(x=>plCode(x.code)===key);
+   const matches=index.internal.get(key)||[];
    if(!key||matches.length!==1){errors.push(prefix+'indicá un código interno existente y único.');continue}
    p=matches[0];
    if(usedProducts.has(p.id)){errors.push(prefix+'el artículo ya está seleccionado en otra fila.');continue}
-   const other=data.products.find(x=>x.id!==p.id&&(x.supplierPrices||[]).some(y=>y.supplierId===supplier.id&&plCode(y.code)===code));
+   const other=(index.linked.get(code)||[]).find(x=>x.id!==p.id);
    if(other){errors.push(prefix+'el código del proveedor ya está vinculado a '+other.code+'.');continue}
   }else if(r.action==='new'){
-   if(!key||!String(r.description||'').trim()||data.products.some(x=>plCode(x.code)===key||plCode(x.barcode)===key||(x.supplierPrices||[]).some(y=>y.supplierId===supplier.id&&plCode(y.code)===code))||newCodes.has(key)){errors.push(prefix+'para crear, necesitás un código interno nuevo, descripción y código de proveedor no vinculado.');continue}
+   if(!key||!String(r.description||'').trim()||(index.fallback.has(key)||index.linked.has(code))||newCodes.has(key)){errors.push(prefix+'para crear, necesitás un código interno nuevo, descripción y código de proveedor no vinculado.');continue}
   }else{errors.push(prefix+'acción desconocida.');continue}
   const previous=plSupplierPrice(p,supplier.id),cost=plRound(r.cost),oldSale=p?Number(p.price)||0:0,sale=plSale(cost,options.mode,options.pct,oldSale);
   if(!Number.isFinite(sale)||sale<0){errors.push(prefix+'precio de venta inválido.');continue}
@@ -924,7 +930,7 @@ function plChooseFile(supplierId=''){
 function plSheet(wb,name){
  const sh=wb.Sheets[name];if(!sh?.['!ref'])return {raw:[],formatted:[]};
  const bounds=XLSX.utils.decode_range(sh['!ref']);
- if(bounds.e.r>30000||bounds.e.c>199)throw Error('La hoja supera 30.001 filas o 200 columnas. Reducí el archivo.');
+ if(bounds.e.r>30000||bounds.e.c>199||(bounds.e.r+1)*(bounds.e.c+1)>2000000)throw Error('La hoja supera 30.001 filas, 200 columnas o 2 millones de celdas. Reducí el archivo.');
  const range={s:{r:0,c:0},e:bounds.e};
  return {raw:XLSX.utils.sheet_to_json(sh,{header:1,range,raw:true,defval:'',blankrows:true}),formatted:XLSX.utils.sheet_to_json(sh,{header:1,range,raw:false,defval:'',blankrows:true})};
 }
@@ -935,14 +941,14 @@ function plMapColumns(supplierId,fileName,wb){
  '<div class="form-grid">'+selectField('Hoja','pl_sheet',wb.SheetNames.map(x=>[x,x]),sheet)+field('Fila de encabezados','pl_header',saved.header||1,'number','min="1" max="30000" step="1" required')+selectField('Formato de números en texto','pl_format',[['ar','Argentina: 1.234,56'],['us','Punto decimal: 1,234.56']],saved.format||'ar')+'<div id="plColumns" class="field full"></div></div><div class="notice" id="plSample"></div>',
  fd=>{
   const selected=fd.get('pl_sheet'),header=Number(fd.get('pl_header')),format=fd.get('pl_format'),ci=Number(fd.get('pl_code')),pi=Number(fd.get('pl_cost')),di=Number(fd.get('pl_desc'));
-  if(ci<0||pi<0||ci===pi||(di>=0&&(di===ci||di===pi))){alert('Elegí columnas distintas para código, precio y descripción (opcional).');return false}
+  if(!fd.has('pl_code')||!fd.has('pl_cost')||!Number.isInteger(header)||header<1||ci<0||pi<0||ci===pi||(di>=0&&(di===ci||di===pi))){alert('Elegí columnas distintas para código, precio y descripción (opcional).');return false}
   try{
    const {raw,formatted}=plSheet(wb,selected),headers=formatted[header-1]||[];
-   const rows=[];
+   const rows=[],index=plIndex(db.products,supplierId);
    for(let i=header;i<formatted.length;i++){
     const row=formatted[i]||[],code=String(row[ci]??'').trim(),description=di>=0?String(row[di]??'').trim():'',source=raw[i]?.[pi]??row[pi]??'';
     if(!code&&!description&&source==='')continue;
-    const cost=plNumber(source,format),match=plMatch(db.products,supplierId,code);
+    const cost=plNumber(source,format),match=plMatch(db.products,supplierId,code,index);
     rows.push({row:i+1,code,description,cost,via:match?.via||'',action:match&&Number.isFinite(cost)&&cost>0?'update':'skip',internal:match?.product.code||code});
    }
    if(!rows.length){alert('No hay filas de datos después del encabezado.');return false}
@@ -960,7 +966,7 @@ function plMapColumns(supplierId,fileName,wb){
    const name=form.elements.pl_sheet.value,header=Number(form.elements.pl_header.value)||1,{formatted}=plSheet(wb,name),head=formatted[header-1]||[],next=formatted[header]||[],size=Math.max(head.length,next.length);
    const norm=x=>String(x||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim().toLowerCase();
    const opts=[['-1','No usar / elegir…'],...Array.from({length:size},(_,i)=>[String(i),XLSX.utils.encode_col(i)+' · '+(String(head[i]||'Sin encabezado'))])];
-   const find=(h,index,pattern)=>{const byName=h?head.findIndex(x=>norm(x)===norm(h)):-1;if(byName>=0)return byName;if(Number.isInteger(index)&&index>=0&&index<size)return index;return head.findIndex(x=>pattern.test(norm(x)))};
+   const find=(h,index,pattern)=>{if(h){const hits=head.map((x,i)=>norm(x)===norm(h)?i:-1).filter(i=>i>=0);return hits.length===1?hits[0]:-1}if(Number.isInteger(index)&&index>=0&&index<size&&!head[index])return index;const hits=head.map((x,i)=>pattern.test(norm(x))?i:-1).filter(i=>i>=0);return hits.length===1?hits[0]:-1};
    const ci=find(saved.codeHeader,saved.codeIndex,/codigo|sku|articulo|referencia/),pi=find(saved.costHeader,saved.costIndex,/precio|costo|importe|valor/),di=saved.descIndex===-1?-1:find(saved.descHeader,saved.descIndex,/descripcion|detalle|nombre|producto/);
    $('#plColumns').innerHTML='<div class="form-grid">'+selectField('Código proveedor','pl_code',opts,String(ci))+selectField('Costo / precio proveedor','pl_cost',opts,String(pi))+selectField('Descripción (opcional)','pl_desc',opts,String(di))+'</div>';
    $('#plSample').textContent='Ejemplo de primera fila de datos: '+next.slice(0,8).join(' | ').slice(0,400);
@@ -970,14 +976,14 @@ function plMapColumns(supplierId,fileName,wb){
 }
 function plPreview(supplierId,fileName,rows,profile){
  const supplier=byId('suppliers',supplierId);if(!supplier)return;
- let page=0,filter='all',q='',mode='keep',pct=Number(db.settings.targetMargin)||0;
+ let page=0,filter='all',q='',mode='keep',pct=Number(db.settings.targetMargin)||0;const rowByNumber=new Map(rows.map(r=>[r.row,r]));
  const productByCode=()=>new Map(db.products.map(p=>[plCode(p.code),p]));
  openDialog('Revisar lista antes de aplicar',supplier.name,
  '<div class="notice">Los artículos vinculados se seleccionan automáticamente. Los no encontrados y los duplicados se omiten por defecto. Podés vincularlos por código interno o crear artículos nuevos con stock cero. La última lista aplicada define el costo de reposición mostrado, sin cambiar el proveedor habitual.</div>'+
  '<div class="form-grid">'+selectField('Precio de venta','pl_mode',[['keep','No modificar'],['margin','Recalcular por margen sobre venta'],['markup','Recalcular por recargo sobre costo']],'keep')+field('Porcentaje %','pl_pct',pct,'number','min="0" step="0.01"')+'</div>'+
  '<div class="notice" id="plCount"></div><div class="form-grid">'+selectField('Mostrar','pl_filter',[['all','Todas'],['selected','Seleccionadas'],['unmatched','Sin vincular / con errores'],['skip','Omitidas']],'all')+field('Buscar','pl_search')+'</div><div id="plRows"></div><div class="hero-actions"><button type="button" class="secondary" id="plPrev">Anterior</button><span id="plPage"></span><button type="button" class="secondary" id="plNext">Siguiente</button></div>',
  ()=>{
-  const options={supplierId,mode,pct},checked=plPrepare(db,rows,options);
+  mode=$('#dialogForm').elements.pl_mode.value;pct=Number($('#dialogForm').elements.pl_pct.value);const options={supplierId,mode,pct},checked=plPrepare(db,rows,options);
   if(checked.errors.length){alert('No se modificó nada. Revisá:\n\n'+checked.errors.slice(0,12).join('\n')+(checked.errors.length>12?'\n… y '+(checked.errors.length-12)+' errores más.':''));return false}
   if(!checked.changes.length){alert('No hay filas seleccionadas válidas para actualizar.');return false}
   const created=checked.changes.filter(x=>x.isNew).length;
@@ -985,8 +991,9 @@ function plPreview(supplierId,fileName,rows,profile){
   if(window.__DATA_LOAD_ERROR){alert('Hay un problema con los datos locales. No se puede guardar.');return false}
   try{const next=plBuildData(db,checked.changes,options,profile,fileName,new Date().toISOString()),current=localStorage.getItem(STORE_KEY);
    if(current)localStorage.setItem(IMPORT_BACKUP_KEY,current);
-   localStorage.setItem(STORE_KEY,JSON.stringify(next));db=next;render();toast('Lista aplicada: '+checked.changes.length+' artículos.');return true
+   localStorage.setItem(STORE_KEY,JSON.stringify(next));db=next;
   }catch(e){alert('No se pudo guardar la lista. Revisá el espacio de almacenamiento. No se aplicaron cambios.');return false}
+  try{render();toast('Lista aplicada: '+checked.changes.length+' artículos.')}catch(e){console.error(e);alert('La lista se guardó. Recargá la vista para ver los cambios.')}return true
  },true,'Aplicar lista',false);
  const f=$('#dialogForm'),pageSize=25;
  const displayCost=v=>v==null?'—':money(v);
@@ -999,10 +1006,10 @@ function plPreview(supplierId,fileName,rows,profile){
   $('#plPage').textContent=(page+1)+' / '+pages;$('#plPrev').disabled=page===0;$('#plNext').disabled=page>=pages-1;
   $('#plRows').innerHTML=result.slice(page*pageSize,(page+1)*pageSize).map(r=>{
    const p=r.action==='new'?null:products.get(plCode(r.internal)),previous=plSupplierPrice(p,supplierId),base=previous?.cost??p?.replacementCost??null,variation=base>0&&Number.isFinite(r.cost)?((r.cost/base-1)*100).toFixed(1)+'%':'—',sale=Number.isFinite(r.cost)?plSale(plRound(r.cost),mode,pct,p?.price||0):NaN;
-   return '<div class="panel" style="padding:10px;margin:8px 0"><strong>'+esc(r.code||'(sin código)')+' · '+esc(r.description||p?.name||'Sin descripción')+'</strong><div class="small muted">Fila '+r.row+' · '+esc(r.issue||r.via||'No identificado')+'</div><div class="small">Costo anterior '+displayCost(base)+' → <strong>'+displayCost(Number.isFinite(r.cost)?r.cost:null)+'</strong> · Variación '+variation+'<br>Venta '+displayCost(p?.price)+' → '+displayCost(Number.isFinite(sale)?sale:null)+'</div><div class="form-grid"><label class="field"><span>Acción</span><select data-pl-row="'+r.row+'" data-pl-key="action"><option value="skip" '+(r.action==='skip'?'selected':'')+'>Omitir</option><option value="update" '+(r.action==='update'?'selected':'')+'>Vincular / actualizar</option><option value="new" '+(r.action==='new'?'selected':'')+'>Crear artículo</option></select></label><label class="field"><span>Código interno</span><input data-pl-row="'+r.row+'" data-pl-key="internal" value="'+esc(r.internal||'')+'" '+(r.action==='skip'?'disabled':'')+'></label></div></div>'
+   return '<div class="panel" style="padding:10px;margin:8px 0"><strong>'+esc(r.code||'(sin código)')+' · '+esc(r.description||p?.name||'Sin descripción')+'</strong><div class="small muted">Fila '+r.row+' · '+esc(r.issue||r.via||'No identificado')+'</div><div class="small">Costo anterior '+displayCost(base)+' → <strong>'+displayCost(Number.isFinite(r.cost)?r.cost:null)+'</strong> · Variación '+variation+'<br>Venta '+displayCost(p?.price)+' → '+displayCost(Number.isFinite(sale)?sale:null)+'</div><div class="form-grid"><label class="field"><span>Acción</span><select data-pl-row="'+r.row+'" data-pl-key="action"><option value="skip" '+(r.action==='skip'?'selected':'')+'>Omitir</option><option value="update" '+(r.action==='update'?'selected':'')+'>Vincular / actualizar</option><option value="new" '+(r.action==='new'?'selected':'')+'>Crear artículo</option></select></label><label class="field"><span>Código interno</span><input data-pl-row="'+r.row+'" data-pl-key="internal" value="'+esc(r.internal||'')+'" '+(r.action==='skip'?'disabled':'')+'></label>'+(r.action==='new'?'<label class="field full"><span>Descripción del artículo nuevo</span><input data-pl-row="'+r.row+'" data-pl-key="description" value="'+esc(r.description||'')+'"></label>':'')+'</div></div>'
   }).join('')||'<div class="empty">Sin filas con este filtro.</div>';
  };
- $('#plRows').onchange=e=>{const el=e.target,row=rows.find(r=>r.row===Number(el.dataset.plRow));if(!row)return;row[el.dataset.plKey]=el.value;draw()};
+ $('#plRows').onchange=e=>{const el=e.target,row=rowByNumber.get(Number(el.dataset.plRow));if(!row)return;row[el.dataset.plKey]=el.value;draw()};
  f.elements.pl_mode.onchange=draw;f.elements.pl_pct.onchange=draw;f.elements.pl_filter.onchange=()=>{filter=f.elements.pl_filter.value;page=0;draw()};
  f.elements.pl_search.oninput=()=>{q=f.elements.pl_search.value.toLowerCase();page=0;draw()};
  $('#plPrev').onclick=()=>{page--;draw()};$('#plNext').onclick=()=>{page++;draw()};draw();
