@@ -80,7 +80,7 @@
   <div id="toast" class="toast"></div>
   <script>
 'use strict';
-const APP_VERSION='0.12.2';
+const APP_VERSION='0.12.3';
 const DATA_SCHEMA_VERSION=10;
 const STORE_KEY='taller_motos_web_v01';
 const MIGRATION_BACKUP_KEY='taller_motos_web_pre_migration_backup';
@@ -478,8 +478,8 @@ const views={
  <div class="grid-2"><section class="panel"><div class="panel-head"><h3>Órdenes activas</h3><button class="ghost" data-nav="orders">Ver todas</button></div>${open.length?open.slice(0,5).map(o=>`<div class="kpi-line"><div><strong>${esc(o.number)}</strong><div class="small muted">${esc(clientName(o.clientId))} · ${esc(bikeName(o.bikeId))}</div></div>${statusBadge(o.status)}</div>`).join(''):'<div class="empty">No hay trabajos abiertos.</div>'}</section>
  <section class="panel"><div class="panel-head"><h3>Stock crítico</h3><button class="ghost" data-nav="products">Inventario</button></div>${low.length?low.slice(0,5).map(p=>`<div class="kpi-line"><div><strong>${esc(p.name)}</strong><div class="small muted">${esc(p.code)} · disponible ${productAvailable(p.id)}</div></div><span class="badge danger">${num(p.stock)} físico</span></div>`).join(''):'<div class="empty">Stock dentro de mínimos.</div>'}</section></div>`},
 clients(){return `<div class="hero-row"><div><h2>Clientes y motos</h2><p class="muted small">Ficha única de cada cliente y el historial de sus motos.</p></div><div class="hero-actions"><button data-action="new-client">+ Cliente</button><button class="secondary" data-action="new-bike">+ Moto</button></div></div><div class="toolbar"><div class="search"><input data-search placeholder="Buscar cliente, teléfono, patente, marca…"></div></div><div class="cards">${db.clients.map(c=>{const bikes=db.bikes.filter(b=>b.clientId===c.id);return `<article class="card" data-rowtext="${esc(`${c.name} ${c.phone} ${bikes.map(b=>`${b.brand} ${b.model} ${b.plate}`).join(' ')}`)}"><h3>${esc(c.name)}</h3><p>${esc(c.phone||'Sin teléfono')} · ${esc(c.email||'Sin correo')}</p><p>${bikes.length?bikes.map(b=>`${esc(b.brand)} ${esc(b.model)} · ${esc(b.plate||'s/p')} · ${num(b.currentKm).toLocaleString('es-AR')} km`).join('<br>'):'Sin motos cargadas'}</p><div class="card-footer"><span class="badge">${bikes.length} moto(s)</span><div class="table-actions"><button class="secondary" data-action="client-account" data-id="${c.id}">Cuenta corriente</button><button class="secondary" data-action="edit-client" data-id="${c.id}">Editar</button><button data-action="new-bike-client" data-id="${c.id}">+ Moto</button></div></div></article>`}).join('')||'<div class="empty">No hay clientes.</div>'}</div>`},
- products(){return `<div class="hero-row"><div><h2>Artículos, costos y márgenes</h2><p class="muted small">Stock físico, comprometido en trabajos y disponible para nuevas ventas.</p></div><div class="hero-actions"><button class="secondary" data-action="scan-find-product">📷 Escanear</button><button data-action="new-product">+ Artículo</button></div></div><div class="toolbar"><div class="search"><input data-search placeholder="Buscar código, barra, descripción, marca…"></div></div><section class="panel"><div class="table-wrap"><table><thead><tr><th>Código</th><th>Artículo</th><th>Físico</th><th>Comprometido</th><th>Disponible</th><th>Costo prom.</th><th>Venta</th><th>Margen</th><th></th></tr></thead><tbody>${db.products.map(p=>{const committed=productCommitted(p.id),available=productAvailable(p.id);return `<tr data-rowtext="${esc(`${p.code} ${p.barcode} ${p.name} ${p.brand} ${p.category}`)}"><td><strong>${esc(p.code)}</strong><br><span class="small muted">${esc(p.barcode||'')}</span></td><td><strong>${esc(p.name)}</strong><br><span class="small muted">${esc(p.brand||'')} · ${esc(p.category||'')}</span></td><td>${num(p.stock).toLocaleString('es-AR')} ${esc(p.unit||'u.')}</td><td>${committed?'<span class="badge warn">'+committed.toLocaleString('es-AR')+'</span>':'0'}</td><td><strong class="${available<=num(p.minStock)?'negative':'positive'}">${available.toLocaleString('es-AR')}</strong>${available<=num(p.minStock)?' <span class="badge danger">bajo</span>':''}</td><td>${money(p.avgCost)}</td><td>${money(p.price)}</td><td class="${marginPct(p)<db.settings.targetMargin?'negative':'positive'}">${marginPct(p).toFixed(1)}%</td><td><button class="secondary" data-action="edit-product" data-id="${p.id}">Editar</button></td></tr>`}).join('')}</tbody></table></div></section>`},
-purchases(){return `<div class="hero-row"><div><h2>Compras y proveedores</h2><p class="muted small">La compra actualiza stock y queda pendiente hasta que registres uno o más pagos.</p></div><div class="hero-actions"><button class="secondary" data-action="new-supplier">+ Proveedor</button><button data-action="new-purchase">+ Compra</button></div></div><div class="grid-2"><section class="panel"><div class="panel-head"><h3>Proveedores</h3></div>${db.suppliers.map(s=>`<div class="kpi-line"><div><strong>${esc(s.name)}</strong><div class="small muted">${esc(s.phone||'')} · ${esc(s.email||'')}</div></div><div class="table-actions"><button class="secondary" data-action="supplier-account" data-id="${s.id}">Cuenta corriente</button><button class="secondary" data-action="edit-supplier" data-id="${s.id}">Editar</button></div></div>`).join('')||'<div class="empty">Sin proveedores</div>'}</section><section class="panel"><div class="panel-head"><h3>Compras</h3></div>${db.purchases.length?db.purchases.slice().reverse().map(p=>`<div class="kpi-line"><div><strong>${dateLabel(p.date)} · ${esc(supplierName(p.supplierId))}</strong><div class="small muted">${esc(p.reference||'Sin referencia')} · Total ${money(p.total)} · Pagado ${money(purchasePaid(p))}</div></div><div class="table-actions">${statusBadge(purchaseStatus(p))}<button class="secondary" data-action="edit-purchase" data-id="${p.id}">Editar</button><button class="secondary" data-action="pay-purchase" data-id="${p.id}" ${purchaseBalance(p)<=0?'disabled':''}>Pagar</button></div></div>`).join(''):'<div class="empty">Todavía no hay compras.</div>'}</section></div>`},
+ products(){return `<div class="hero-row"><div><h2>Artículos, costos y márgenes</h2><p class="muted small">Stock físico, comprometido en trabajos y disponible para nuevas ventas.</p></div><div class="hero-actions"><button class="secondary" data-action="price-list-import">Actualizar precios</button><button class="secondary" data-action="price-list-history">Historial precios</button><button class="secondary" data-action="scan-find-product">📷 Escanear</button><button data-action="new-product">+ Artículo</button></div></div><div class="toolbar"><div class="search"><input data-search placeholder="Buscar código, barra, descripción, marca…"></div></div><section class="panel"><div class="table-wrap"><table><thead><tr><th>Código</th><th>Artículo</th><th>Físico</th><th>Comprometido</th><th>Disponible</th><th>Costo prom.</th><th>Reposición</th><th>Venta</th><th>Margen histórico</th><th></th></tr></thead><tbody>${db.products.map(p=>{const committed=productCommitted(p.id),available=productAvailable(p.id);return `<tr data-rowtext="${esc(`${p.code} ${p.barcode} ${p.name} ${p.brand} ${p.category}`)}"><td><strong>${esc(p.code)}</strong><br><span class="small muted">${esc(p.barcode||'')}</span></td><td><strong>${esc(p.name)}</strong><br><span class="small muted">${esc(p.brand||'')} · ${esc(p.category||'')}</span></td><td>${num(p.stock).toLocaleString('es-AR')} ${esc(p.unit||'u.')}</td><td>${committed?'<span class="badge warn">'+committed.toLocaleString('es-AR')+'</span>':'0'}</td><td><strong class="${available<=num(p.minStock)?'negative':'positive'}">${available.toLocaleString('es-AR')}</strong>${available<=num(p.minStock)?' <span class="badge danger">bajo</span>':''}</td><td>${money(p.avgCost)}</td><td>${p.replacementCost!=null?money(p.replacementCost)+`<br><span class="small muted">${esc(supplierName(p.replacementSupplierId))}</span>`:'—'}</td><td>${money(p.price)}</td><td class="${marginPct(p)<db.settings.targetMargin?'negative':'positive'}">${marginPct(p).toFixed(1)}%</td><td><button class="secondary" data-action="edit-product" data-id="${p.id}">Editar</button></td></tr>`}).join('')}</tbody></table></div></section>`},
+purchases(){return `<div class="hero-row"><div><h2>Compras y proveedores</h2><p class="muted small">La compra actualiza stock y queda pendiente hasta que registres uno o más pagos.</p></div><div class="hero-actions"><button class="secondary" data-action="new-supplier">+ Proveedor</button><button data-action="new-purchase">+ Compra</button></div></div><div class="grid-2"><section class="panel"><div class="panel-head"><h3>Proveedores</h3></div>${db.suppliers.map(s=>`<div class="kpi-line"><div><strong>${esc(s.name)}</strong><div class="small muted">${esc(s.phone||'')} · ${esc(s.email||'')}</div></div><div class="table-actions"><button class="secondary" data-action="supplier-account" data-id="${s.id}">Cuenta corriente</button><button class="secondary" data-action="price-list-import" data-id="${s.id}">Lista de precios</button><button class="secondary" data-action="price-list-history" data-id="${s.id}">Historial</button><button class="secondary" data-action="edit-supplier" data-id="${s.id}">Editar</button></div></div>`).join('')||'<div class="empty">Sin proveedores</div>'}</section><section class="panel"><div class="panel-head"><h3>Compras</h3></div>${db.purchases.length?db.purchases.slice().reverse().map(p=>`<div class="kpi-line"><div><strong>${dateLabel(p.date)} · ${esc(supplierName(p.supplierId))}</strong><div class="small muted">${esc(p.reference||'Sin referencia')} · Total ${money(p.total)} · Pagado ${money(purchasePaid(p))}</div></div><div class="table-actions">${statusBadge(purchaseStatus(p))}<button class="secondary" data-action="edit-purchase" data-id="${p.id}">Editar</button><button class="secondary" data-action="pay-purchase" data-id="${p.id}" ${purchaseBalance(p)<=0?'disabled':''}>Pagar</button></div></div>`).join(''):'<div class="empty">Todavía no hay compras.</div>'}</section></div>`},
 services(){return `<div class="hero-row"><div><h2>Servicios y mantenimientos</h2><p class="muted small">Precios, costos estimados y periodicidad por km/tiempo.</p></div><button data-action="new-service">+ Servicio</button></div><div class="cards">${db.services.map(s=>`<article class="card"><h3>${esc(s.name)}</h3><p>Precio: <strong>${money(s.price)}</strong> · costo est.: ${money(s.estimatedCost)}</p><p>Cada ${s.intervalKm?`${Number(s.intervalKm).toLocaleString('es-AR')} km`: '—'} / ${s.intervalMonths?`${s.intervalMonths} meses`:'—'}</p><div class="card-footer"><span class="badge">Margen estimado ${s.price?(((s.price-s.estimatedCost)/s.price)*100).toFixed(0):0}%</span><button class="secondary" data-action="edit-service" data-id="${s.id}">Editar</button></div></article>`).join('')}</div>`},
  orders(){
  const all=db.workOrders.slice().sort((a,b)=>b.date.localeCompare(a.date));
@@ -840,6 +840,190 @@ function importWorkbook(){
   }
  };
  input.click();
+}
+
+
+function plCode(v){return String(v??'').trim().toLowerCase()}
+function plRound(n){return Math.round((n+Number.EPSILON)*100)/100}
+function plNumber(value,format='ar'){
+ if(typeof value==='number')return Number.isFinite(value)?value:NaN;
+ let s=String(value??'').trim().replace(/^(?:ARS|AR\$|\$)\s*/i,'').replace(/\s/g,'');
+ if(!s)return NaN;
+ if(format==='ar'){
+  if(!/^(?:\d+|\d{1,3}(?:\.\d{3})+)(?:,\d+)?$/.test(s))return NaN;
+  s=s.replace(/\./g,'').replace(',','.');
+ }else{
+  if(!/^(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d+)?$/.test(s))return NaN;
+  s=s.replace(/,/g,'');
+ }
+ return Number(s);
+}
+function plSale(cost,mode,pct,current){
+ if(mode==='keep')return current;
+ if(!Number.isFinite(pct)||pct<0||(mode==='margin'&&pct>=100)||!['margin','markup'].includes(mode))return NaN;
+ return plRound(mode==='margin'?cost/(1-pct/100):cost*(1+pct/100));
+}
+function plSupplierPrice(p,supplierId){return (p?.supplierPrices||[]).find(x=>x.supplierId===supplierId)}
+function plMatch(products,supplierId,code){
+ const c=plCode(code);if(!c)return null;
+ const linked=products.filter(p=>(p.supplierPrices||[]).some(x=>x.supplierId===supplierId&&plCode(x.code)===c));
+ if(linked.length)return linked.length===1?{product:linked[0],via:'Código proveedor'}:null;
+ const internal=products.filter(p=>plCode(p.code)===c||plCode(p.barcode)===c);
+ return internal.length===1?{product:internal[0],via:plCode(internal[0].code)===c?'Código interno':'Código de barras'}:null;
+}
+function plPrepare(data,rows,options){
+ const errors=[],changes=[],usedProducts=new Set(),usedCodes=new Set(),newCodes=new Set();
+ const supplier=data.suppliers.find(x=>x.id===options.supplierId);
+ if(!supplier)return {errors:['Proveedor inválido.'],changes};
+ if(options.mode!=='keep'&&!Number.isFinite(plSale(100,options.mode,options.pct,0)))return {errors:['Porcentaje inválido. El margen debe ser menor al 100%.'],changes};
+ const counts=new Map();for(const r of rows)if(plCode(r.code))counts.set(plCode(r.code),(counts.get(plCode(r.code))||0)+1);
+ for(const r of rows){
+  if(r.action==='skip')continue;
+  const code=plCode(r.code),prefix='Fila '+r.row+': ';
+  if(!code||counts.get(code)>1||usedCodes.has(code)){errors.push(prefix+'código del proveedor vacío o repetido.');continue}
+  if(!Number.isFinite(r.cost)||r.cost<=0||plRound(r.cost)<=0){errors.push(prefix+'precio inválido; debe ser mayor a cero.');continue}
+  const internal=String(r.internal??'').trim(),key=plCode(internal);let p=null;
+  if(r.action==='update'){
+   const matches=data.products.filter(x=>plCode(x.code)===key);
+   if(!key||matches.length!==1){errors.push(prefix+'indicá un código interno existente y único.');continue}
+   p=matches[0];
+   if(usedProducts.has(p.id)){errors.push(prefix+'el artículo ya está seleccionado en otra fila.');continue}
+   const other=data.products.find(x=>x.id!==p.id&&(x.supplierPrices||[]).some(y=>y.supplierId===supplier.id&&plCode(y.code)===code));
+   if(other){errors.push(prefix+'el código del proveedor ya está vinculado a '+other.code+'.');continue}
+  }else if(r.action==='new'){
+   if(!key||!String(r.description||'').trim()||data.products.some(x=>plCode(x.code)===key||plCode(x.barcode)===key||(x.supplierPrices||[]).some(y=>y.supplierId===supplier.id&&plCode(y.code)===code))||newCodes.has(key)){errors.push(prefix+'para crear, necesitás un código interno nuevo, descripción y código de proveedor no vinculado.');continue}
+  }else{errors.push(prefix+'acción desconocida.');continue}
+  const previous=plSupplierPrice(p,supplier.id),cost=plRound(r.cost),oldSale=p?Number(p.price)||0:0,sale=plSale(cost,options.mode,options.pct,oldSale);
+  if(!Number.isFinite(sale)||sale<0){errors.push(prefix+'precio de venta inválido.');continue}
+  usedCodes.add(code);if(p)usedProducts.add(p.id);else newCodes.add(key);
+  changes.push({row:r.row,supplierCode:String(r.code).trim(),internalCode:internal,description:p?.name||r.description,productId:p?.id||'',isNew:!p,oldSupplierCost:previous?.cost??null,oldReplacement:p?.replacementCost??null,oldSale, cost,sale});
+ }
+ return {errors,changes};
+}
+function plBuildData(data,changes,options,profile,fileName,at){
+ const batchId=uid(),byProduct=new Map(changes.filter(c=>!c.isNew).map(c=>[c.productId,c]));
+ const update=(p,c)=>{const prices=(p.supplierPrices||[]).filter(x=>x.supplierId!==options.supplierId);
+ prices.push({supplierId:options.supplierId,code:c.supplierCode,cost:c.cost,updatedAt:at,batchId});
+ return {...p,supplierPrices:prices,replacementCost:c.cost,replacementSupplierId:options.supplierId,replacementUpdatedAt:at,price:c.sale}};
+ const products=data.products.map(p=>byProduct.has(p.id)?update(p,byProduct.get(p.id)):p);
+ const records=changes.map(c=>{if(!c.isNew)return c;const p=update({id:uid(),code:c.internalCode,name:c.description,barcode:'',brand:'',category:'',supplierId:options.supplierId,stock:0,minStock:0,lastCost:0,avgCost:0,price:0,unit:'u.'},c);products.push(p);return {...c,productId:p.id}});
+ const batch={id:batchId,supplierId:options.supplierId,fileName,at,mode:options.mode,pct:options.pct,changes:records};
+ return {...data,products,suppliers:data.suppliers.map(p=>p.id===options.supplierId?{...p,priceImportProfile:profile}:p),priceListHistory:[...(data.priceListHistory||[]),batch]};
+}
+function plChooseFile(supplierId=''){
+ if(!window.XLSX){alert('No se pudo cargar el módulo de Excel. Revisá la conexión.');return}
+ if(!db.suppliers.length){alert('Primero cargá un proveedor desde Compras.');return}
+ openDialog('Importar lista de precios','Proveedores',
+ '<div class="form-grid">'+selectField('Proveedor','supplierId',db.suppliers.map(p=>[p.id,p.name]),supplierId||db.suppliers[0].id)+'<label class="field full"><span>Archivo Excel o CSV</span><input name="file" type="file" accept=".xlsx,.xls,.csv,text/csv" required></label></div><div class="notice">Esta opción actualiza costos de reposición. No registra compras, no modifica stock, último costo de compra ni costo promedio. Los valores se toman tal como aparecen en el archivo (sin calcular IVA ni descuentos).</div>',
+ async fd=>{
+  const file=fd.get('file'),sid=fd.get('supplierId');if(!file?.size||!byId('suppliers',sid)){alert('Elegí proveedor y archivo.');return false}
+  if(file.size>20*1024*1024){alert('El archivo supera 20 MB. Dividilo en partes.');return false}
+  try{const wb=XLSX.read(await file.arrayBuffer(),{type:'array',raw:true});if(!wb.SheetNames.length)throw Error('No hay hojas');setTimeout(()=>plMapColumns(sid,file.name,wb),0);return true}catch(e){alert('No se pudo leer el archivo: '+(e.message||'formato inválido'));return false}
+ },true,'Continuar',false);
+}
+function plSheet(wb,name){
+ const sh=wb.Sheets[name];if(!sh?.['!ref'])return {raw:[],formatted:[]};
+ const bounds=XLSX.utils.decode_range(sh['!ref']);
+ if(bounds.e.r>30000||bounds.e.c>199)throw Error('La hoja supera 30.001 filas o 200 columnas. Reducí el archivo.');
+ const range={s:{r:0,c:0},e:bounds.e};
+ return {raw:XLSX.utils.sheet_to_json(sh,{header:1,range,raw:true,defval:'',blankrows:true}),formatted:XLSX.utils.sheet_to_json(sh,{header:1,range,raw:false,defval:'',blankrows:true})};
+}
+function plMapColumns(supplierId,fileName,wb){
+ const supplier=byId('suppliers',supplierId);if(!supplier)return;
+ const saved=supplier.priceImportProfile||{},sheet=wb.SheetNames.includes(saved.sheet)?saved.sheet:wb.SheetNames[0];
+ openDialog('Configurar columnas',supplier.name,
+ '<div class="form-grid">'+selectField('Hoja','pl_sheet',wb.SheetNames.map(x=>[x,x]),sheet)+field('Fila de encabezados','pl_header',saved.header||1,'number','min="1" max="30000" step="1" required')+selectField('Formato de números en texto','pl_format',[['ar','Argentina: 1.234,56'],['us','Punto decimal: 1,234.56']],saved.format||'ar')+'<div id="plColumns" class="field full"></div></div><div class="notice" id="plSample"></div>',
+ fd=>{
+  const selected=fd.get('pl_sheet'),header=Number(fd.get('pl_header')),format=fd.get('pl_format'),ci=Number(fd.get('pl_code')),pi=Number(fd.get('pl_cost')),di=Number(fd.get('pl_desc'));
+  if(ci<0||pi<0||ci===pi||(di>=0&&(di===ci||di===pi))){alert('Elegí columnas distintas para código, precio y descripción (opcional).');return false}
+  try{
+   const {raw,formatted}=plSheet(wb,selected),headers=formatted[header-1]||[];
+   const rows=[];
+   for(let i=header;i<formatted.length;i++){
+    const row=formatted[i]||[],code=String(row[ci]??'').trim(),description=di>=0?String(row[di]??'').trim():'',source=raw[i]?.[pi]??row[pi]??'';
+    if(!code&&!description&&source==='')continue;
+    const cost=plNumber(source,format),match=plMatch(db.products,supplierId,code);
+    rows.push({row:i+1,code,description,cost,via:match?.via||'',action:match&&Number.isFinite(cost)&&cost>0?'update':'skip',internal:match?.product.code||code});
+   }
+   if(!rows.length){alert('No hay filas de datos después del encabezado.');return false}
+   if(rows.length>20000){alert('La lista supera 20.000 filas. Dividila en partes.');return false}
+   const duplicates=new Map();for(const row of rows){const k=plCode(row.code);duplicates.set(k,(duplicates.get(k)||0)+1)}
+   const targets=new Map();for(const row of rows)if(row.action==='update'){const k=plCode(row.internal);targets.set(k,(targets.get(k)||0)+1)}
+   for(const row of rows){if(!plCode(row.code)||duplicates.get(plCode(row.code))>1){row.action='skip';row.issue='Código vacío o repetido'}else if(!Number.isFinite(row.cost)||row.cost<=0){row.action='skip';row.issue='Precio inválido'}else if(row.action==='update'&&targets.get(plCode(row.internal))>1){row.action='skip';row.issue='Varias filas apuntan al mismo artículo'}}
+   const profile={sheet:selected,header,format,codeHeader:String(headers[ci]??''),costHeader:String(headers[pi]??''),descHeader:di>=0?String(headers[di]??''):'',codeIndex:ci,costIndex:pi,descIndex:di};
+   setTimeout(()=>plPreview(supplierId,fileName,rows,profile),0);return true
+  }catch(e){alert('No se pudo preparar la lista: '+e.message);return false}
+ },true,'Vista previa',false);
+ const form=$('#dialogForm');
+ const draw=()=>{
+  try{
+   const name=form.elements.pl_sheet.value,header=Number(form.elements.pl_header.value)||1,{formatted}=plSheet(wb,name),head=formatted[header-1]||[],next=formatted[header]||[],size=Math.max(head.length,next.length);
+   const norm=x=>String(x||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim().toLowerCase();
+   const opts=[['-1','No usar / elegir…'],...Array.from({length:size},(_,i)=>[String(i),XLSX.utils.encode_col(i)+' · '+(String(head[i]||'Sin encabezado'))])];
+   const find=(h,index,pattern)=>{const byName=h?head.findIndex(x=>norm(x)===norm(h)):-1;if(byName>=0)return byName;if(Number.isInteger(index)&&index>=0&&index<size)return index;return head.findIndex(x=>pattern.test(norm(x)))};
+   const ci=find(saved.codeHeader,saved.codeIndex,/codigo|sku|articulo|referencia/),pi=find(saved.costHeader,saved.costIndex,/precio|costo|importe|valor/),di=saved.descIndex===-1?-1:find(saved.descHeader,saved.descIndex,/descripcion|detalle|nombre|producto/);
+   $('#plColumns').innerHTML='<div class="form-grid">'+selectField('Código proveedor','pl_code',opts,String(ci))+selectField('Costo / precio proveedor','pl_cost',opts,String(pi))+selectField('Descripción (opcional)','pl_desc',opts,String(di))+'</div>';
+   $('#plSample').textContent='Ejemplo de primera fila de datos: '+next.slice(0,8).join(' | ').slice(0,400);
+  }catch(e){$('#plColumns').innerHTML='';$('#plSample').textContent=e.message}
+ };
+ form.elements.pl_sheet.onchange=draw;form.elements.pl_header.onchange=draw;draw();
+}
+function plPreview(supplierId,fileName,rows,profile){
+ const supplier=byId('suppliers',supplierId);if(!supplier)return;
+ let page=0,filter='all',q='',mode='keep',pct=Number(db.settings.targetMargin)||0;
+ const productByCode=()=>new Map(db.products.map(p=>[plCode(p.code),p]));
+ openDialog('Revisar lista antes de aplicar',supplier.name,
+ '<div class="notice">Los artículos vinculados se seleccionan automáticamente. Los no encontrados y los duplicados se omiten por defecto. Podés vincularlos por código interno o crear artículos nuevos con stock cero. La última lista aplicada define el costo de reposición mostrado, sin cambiar el proveedor habitual.</div>'+
+ '<div class="form-grid">'+selectField('Precio de venta','pl_mode',[['keep','No modificar'],['margin','Recalcular por margen sobre venta'],['markup','Recalcular por recargo sobre costo']],'keep')+field('Porcentaje %','pl_pct',pct,'number','min="0" step="0.01"')+'</div>'+
+ '<div class="notice" id="plCount"></div><div class="form-grid">'+selectField('Mostrar','pl_filter',[['all','Todas'],['selected','Seleccionadas'],['unmatched','Sin vincular / con errores'],['skip','Omitidas']],'all')+field('Buscar','pl_search')+'</div><div id="plRows"></div><div class="hero-actions"><button type="button" class="secondary" id="plPrev">Anterior</button><span id="plPage"></span><button type="button" class="secondary" id="plNext">Siguiente</button></div>',
+ ()=>{
+  const options={supplierId,mode,pct},checked=plPrepare(db,rows,options);
+  if(checked.errors.length){alert('No se modificó nada. Revisá:\n\n'+checked.errors.slice(0,12).join('\n')+(checked.errors.length>12?'\n… y '+(checked.errors.length-12)+' errores más.':''));return false}
+  if(!checked.changes.length){alert('No hay filas seleccionadas válidas para actualizar.');return false}
+  const created=checked.changes.filter(x=>x.isNew).length;
+  if(!confirm('Se actualizarán '+(checked.changes.length-created)+' artículos y se crearán '+created+'. '+(mode==='keep'?'No se modificarán los precios de venta.':'Se recalcularán los precios de venta.')+'\n\nNo se modificarán existencias, compras ni cuentas corrientes. ¿Aplicar la lista?'))return false;
+  if(window.__DATA_LOAD_ERROR){alert('Hay un problema con los datos locales. No se puede guardar.');return false}
+  try{const next=plBuildData(db,checked.changes,options,profile,fileName,new Date().toISOString()),current=localStorage.getItem(STORE_KEY);
+   if(current)localStorage.setItem(IMPORT_BACKUP_KEY,current);
+   localStorage.setItem(STORE_KEY,JSON.stringify(next));db=next;render();toast('Lista aplicada: '+checked.changes.length+' artículos.');return true
+  }catch(e){alert('No se pudo guardar la lista. Revisá el espacio de almacenamiento. No se aplicaron cambios.');return false}
+ },true,'Aplicar lista',false);
+ const f=$('#dialogForm'),pageSize=25;
+ const displayCost=v=>v==null?'—':money(v);
+ const draw=()=>{
+  mode=f.elements.pl_mode.value;pct=Number(f.elements.pl_pct.value);f.elements.pl_pct.disabled=mode==='keep';
+  const products=productByCode(),selected=rows.filter(r=>r.action!=='skip').length;
+  const result=rows.filter(r=>(filter==='all'||filter==='selected'&&r.action!=='skip'||filter==='skip'&&r.action==='skip'||filter==='unmatched'&&(!r.via||r.issue))&&(!q||[r.code,r.description,r.internal,r.issue].join(' ').toLowerCase().includes(q)));
+  const pages=Math.max(1,Math.ceil(result.length/pageSize));page=Math.min(page,pages-1);
+  $('#plCount').textContent=rows.length+' filas · '+selected+' seleccionadas · '+(rows.length-selected)+' omitidas. '+rows.filter(r=>!r.via||r.issue).length+' sin vínculo automático o con avisos.';
+  $('#plPage').textContent=(page+1)+' / '+pages;$('#plPrev').disabled=page===0;$('#plNext').disabled=page>=pages-1;
+  $('#plRows').innerHTML=result.slice(page*pageSize,(page+1)*pageSize).map(r=>{
+   const p=r.action==='new'?null:products.get(plCode(r.internal)),previous=plSupplierPrice(p,supplierId),base=previous?.cost??p?.replacementCost??null,variation=base>0&&Number.isFinite(r.cost)?((r.cost/base-1)*100).toFixed(1)+'%':'—',sale=Number.isFinite(r.cost)?plSale(plRound(r.cost),mode,pct,p?.price||0):NaN;
+   return '<div class="panel" style="padding:10px;margin:8px 0"><strong>'+esc(r.code||'(sin código)')+' · '+esc(r.description||p?.name||'Sin descripción')+'</strong><div class="small muted">Fila '+r.row+' · '+esc(r.issue||r.via||'No identificado')+'</div><div class="small">Costo anterior '+displayCost(base)+' → <strong>'+displayCost(Number.isFinite(r.cost)?r.cost:null)+'</strong> · Variación '+variation+'<br>Venta '+displayCost(p?.price)+' → '+displayCost(Number.isFinite(sale)?sale:null)+'</div><div class="form-grid"><label class="field"><span>Acción</span><select data-pl-row="'+r.row+'" data-pl-key="action"><option value="skip" '+(r.action==='skip'?'selected':'')+'>Omitir</option><option value="update" '+(r.action==='update'?'selected':'')+'>Vincular / actualizar</option><option value="new" '+(r.action==='new'?'selected':'')+'>Crear artículo</option></select></label><label class="field"><span>Código interno</span><input data-pl-row="'+r.row+'" data-pl-key="internal" value="'+esc(r.internal||'')+'" '+(r.action==='skip'?'disabled':'')+'></label></div></div>'
+  }).join('')||'<div class="empty">Sin filas con este filtro.</div>';
+ };
+ $('#plRows').onchange=e=>{const el=e.target,row=rows.find(r=>r.row===Number(el.dataset.plRow));if(!row)return;row[el.dataset.plKey]=el.value;draw()};
+ f.elements.pl_mode.onchange=draw;f.elements.pl_pct.onchange=draw;f.elements.pl_filter.onchange=()=>{filter=f.elements.pl_filter.value;page=0;draw()};
+ f.elements.pl_search.oninput=()=>{q=f.elements.pl_search.value.toLowerCase();page=0;draw()};
+ $('#plPrev').onclick=()=>{page--;draw()};$('#plNext').onclick=()=>{page++;draw()};draw();
+}
+function plHistory(supplierId=''){
+ const items=(db.priceListHistory||[]).filter(b=>!supplierId||b.supplierId===supplierId).slice().reverse();
+ openDialog('Historial de listas de precios',supplierId?supplierName(supplierId):'Todos los proveedores',
+ items.length?items.map(b=>'<div class="kpi-line"><div><strong>'+esc(supplierName(b.supplierId))+' · '+esc(localDateTime(b.at))+'</strong><div class="small muted">'+esc(b.fileName)+' · '+b.changes.length+' artículos</div></div><button type="button" class="secondary" data-action="price-list-detail" data-id="'+esc(b.id)+'">Ver</button></div>').join(''):'<div class="empty">Todavía no se importaron listas de precios.</div>',()=>{},false);
+}
+function plDetail(id){
+ const b=(db.priceListHistory||[]).find(x=>x.id===id);if(!b)return;
+ openDialog('Detalle de actualización',supplierName(b.supplierId),'<div class="notice">'+esc(b.fileName)+' · '+esc(localDateTime(b.at))+' · '+b.changes.length+' artículos. '+(b.mode==='keep'?'Sin recalcular venta.':(b.mode==='margin'?'Margen ':'Recargo ')+b.pct+'%')+'</div><div class="hero-actions"><button type="button" class="secondary" data-action="price-list-export" data-id="'+esc(id)+'">Descargar detalle Excel</button></div><div class="table-wrap"><table><thead><tr><th>Código proveedor</th><th>Interno</th><th>Costo anterior</th><th>Nuevo costo</th><th>Venta anterior</th><th>Nueva venta</th></tr></thead><tbody>'+b.changes.slice(0,100).map(c=>'<tr><td>'+esc(c.supplierCode)+'</td><td>'+esc(c.internalCode)+'</td><td>'+(c.oldSupplierCost==null?'—':money(c.oldSupplierCost))+'</td><td>'+money(c.cost)+'</td><td>'+money(c.oldSale)+'</td><td>'+money(c.sale)+'</td></tr>').join('')+'</tbody></table></div>'+(b.changes.length>100?'<p class="small muted">Se muestran las primeras 100 filas. El Excel contiene todas.</p>':''),()=>{},false);
+}
+function plExport(id){
+ const b=(db.priceListHistory||[]).find(x=>x.id===id);if(!b||!window.XLSX){alert('No se pudo cargar Excel.');return}
+ const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(b.changes.map(c=>({codigo_proveedor:c.supplierCode,codigo_interno:c.internalCode,descripcion:c.description,costo_anterior_proveedor:c.oldSupplierCost,costo_reposicion_anterior:c.oldReplacement,costo_nuevo:c.cost,venta_anterior:c.oldSale,venta_nueva:c.sale,nuevo:c.isNew?'Sí':'No'}))),'Cambios');
+ XLSX.writeFile(wb,'actualizacion-precios-'+b.at.slice(0,10)+'.xlsx');
+}
+function plProductDetails(p){
+ const rows=p.supplierPrices||[];if(!rows.length)return '';
+ return '<div class="field full"><h3>Precios de proveedores</h3>'+rows.map(x=>'<div class="kpi-line"><div><strong>'+esc(supplierName(x.supplierId))+'</strong><div class="small muted">Código '+esc(x.code)+' · '+esc(localDateTime(x.updatedAt))+'</div></div><strong>'+money(x.cost)+'</strong></div>').join('')+'</div>';
 }
 
 function itemTotal(i){
@@ -1770,6 +1954,10 @@ function editReceiptData(r,isNew=false){
  },true,'Guardar',true);
 }
 function action(a,id){
+ if(a==='price-list-import'){plChooseFile(id||'');return}
+ if(a==='price-list-history'){plHistory(id||'');return}
+ if(a==='price-list-detail'){plDetail(id);return}
+ if(a==='price-list-export'){plExport(id);return}
  if(a==='edit-business'){const s=db.settings;openDialog('Datos del negocio','Configuración',
   '<div class="form-grid">'+
   field('Nombre del negocio','businessName',s.businessName,'text','required')+
@@ -1911,7 +2099,7 @@ function action(a,id){
    '</div></details>'+
    field('Stock','stock',p.stock??0,'number','step="0.01"')+field('Stock mínimo','minStock',p.minStock??1,'number','step="0.01"')+
    field('Costo promedio','avgCost',p.avgCost??0,'number','step="0.01"')+field('Último costo','lastCost',p.lastCost??0,'number','step="0.01"')+
-   field('Precio de venta','price',p.price??0,'number','step="0.01"')+
+   field('Precio de venta','price',p.price??0,'number','step="0.01"')+plProductDetails(p)+
    '<div class="notice field full">El sistema calculará margen y markup. Si el proveedor no existe, podés cargarlo sin salir de este artículo.</div></div>',
    fd=>{
     const code=String(fd.get('code')||'').trim(),barcode=String(fd.get('barcode')||'').trim();
