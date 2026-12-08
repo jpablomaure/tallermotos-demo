@@ -80,7 +80,7 @@
   <div id="toast" class="toast"></div>
   <script>
 'use strict';
-const APP_VERSION='0.12.5';
+const APP_VERSION='0.12.6';
 const DATA_SCHEMA_VERSION=10;
 const STORE_KEY='taller_motos_web_v01';
 const MIGRATION_BACKUP_KEY='taller_motos_web_pre_migration_backup';
@@ -679,6 +679,31 @@ function customerDownload(type,d,p,blob){
  const url=URL.createObjectURL(blob||customerPdf(type,d,p)),a=document.createElement('a');a.href=url;a.download=(d.number||type)+'.pdf';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);toast('PDF generado.');
 }
 function customerRemember(d,p){const hidden=new Set(p.hiddenIds||[]);d.presentation={mode:p.mode,description:p.description,note:p.note};for(const i of d.items||[])i.customerHidden=hidden.has(i.id)}
+
+function customerLegacyCopy(text,root){
+ const active=document.activeElement,ta=document.createElement('textarea');
+ ta.value=text;ta.setAttribute('readonly','');ta.style.cssText='position:fixed;left:0;top:0;width:1px;height:1px;opacity:0;pointer-events:none';
+ (root||document.body).appendChild(ta);
+ try{ta.focus({preventScroll:true});ta.select();ta.setSelectionRange(0,ta.value.length);return document.execCommand?.('copy')===true}
+ catch{return false}
+ finally{ta.remove();try{active?.focus({preventScroll:true})}catch{}}
+}
+async function customerCopyMessage(text,root){
+ if(!text)return false;
+ // Synchronous copy first: sharing opens an external picker and may remove user activation.
+ if(customerLegacyCopy(text,root))return true;
+ try{if(navigator.clipboard?.writeText){await navigator.clipboard.writeText(text);return true}}catch{}
+ return false;
+}
+async function customerSharePayload(payload,copy,share){
+ // Start copying during the same tap, before handing off the PDF; do not await
+ // clipboard permissions before opening the native share sheet.
+ let copyResult;try{copyResult=Promise.resolve(copy(payload.text)).catch(()=>false)}catch{copyResult=Promise.resolve(false)}
+ let shared=false,error=null;
+ if(share){try{await share(payload);shared=true}catch(e){error=e}}
+ return {copied:await copyResult,shared,error};
+}
+
 function customerOutput(type,d){
  if(!d)return;if(type==='receipt'&&!d.issuedAt){alert('Primero emití el comprobante.');return}
  const initial=customerPresentation(type,d),items=d.items||[],hidden=new Set(initial.hiddenIds),client=byId('clients',d.clientId),back=()=>action(type==='quote'?'view-quote':type==='receipt'?'view-receipt':'edit-order',d.id);
@@ -688,19 +713,38 @@ function customerOutput(type,d){
  '<label class="field full"><span>Descripción para el cliente</span><textarea name="customer_description" rows="5">'+esc(initial.description)+'</textarea></label><label class="field full"><span>Observaciones públicas (opcional)</span><textarea name="customer_note" rows="2">'+esc(initial.note)+'</textarea></label></div>'+
  '<details id="customer_options" '+(initial.mode!=='summary'?'open':'')+'><summary><strong>Elegir qué conceptos mostrar</strong></summary><div class="hero-actions"><button type="button" class="secondary" id="customer_all">Mostrar todos</button><button type="button" class="secondary" id="customer_none">Ocultar todos</button></div>'+
  items.map((i,n)=>'<label class="kpi-line"><div><strong>'+esc(i.description)+'</strong><div class="small muted">'+num(i.qty||1)+' × · '+money(itemTotal(i))+'</div></div><input type="checkbox" name="customer_item_'+n+'" '+(!hidden.has(i.id)?'checked':'')+'></label>').join('')+'</details>'+
- '<h3>Vista previa para el cliente</h3><div id="customer_preview"></div><details style="margin-top:12px"><summary>Mensaje de acompañamiento</summary><label class="field"><span>Mensaje</span><textarea name="customer_message" rows="4">'+esc(msg)+'</textarea></label><label class="field"><span><input name="customer_summary" type="checkbox" checked> Incluir la descripción y el detalle elegido en el mensaje</span></label></details>'+
- '<div class="hero-actions" style="margin-top:12px"><button type="button" class="secondary" id="customer_pdf">Descargar PDF</button><button type="button" id="customer_share">Compartir PDF + mensaje</button>'+(client?.phone?'<button type="button" class="secondary" id="customer_wa">WhatsApp</button>':'')+(client?.email?'<button type="button" class="secondary" id="customer_email">Correo</button>':'')+'</div><div class="notice">WhatsApp y correo directo descargan el PDF para que lo adjuntes. Usá Compartir PDF para enviarlo desde el menú del teléfono. Si el envío es manual, marcá el presupuesto como enviado después.</div><button type="button" class="ghost" id="customer_back">Volver al documento</button>',
+ '<h3>Vista previa para el cliente</h3><div id="customer_preview"></div><details open style="margin-top:12px"><summary>Mensaje de acompañamiento</summary><label class="field"><span>Mensaje</span><textarea name="customer_message" rows="4">'+esc(msg)+'</textarea></label><label class="field"><span><input name="customer_summary" type="checkbox" checked> Incluir la descripción y el detalle elegido en el mensaje</span></label><label class="field"><span>Texto final listo para copiar y pegar</span><textarea id="customer_final_message" rows="5" readonly></textarea></label><button type="button" class="secondary" id="customer_copy">Copiar mensaje</button><div id="customer_copy_status" class="small muted" role="status" aria-live="polite"></div></details>'+
+ '<div class="hero-actions" style="margin-top:12px"><button type="button" class="secondary" id="customer_pdf">Descargar PDF</button><button type="button" id="customer_share">Compartir PDF + mensaje</button>'+(client?.phone?'<button type="button" class="secondary" id="customer_wa">WhatsApp</button>':'')+(client?.email?'<button type="button" class="secondary" id="customer_email">Correo</button>':'')+'</div><div class="notice">WhatsApp y correo directo descargan el PDF para que lo adjuntes. Al compartir se intenta copiar el mensaje antes de abrir el menú del teléfono. Algunas aplicaciones no incorporan el texto junto al PDF: en ese caso, pegalo en el chat. Si el envío es manual, marcá el presupuesto como enviado después.</div><button type="button" class="ghost" id="customer_back">Volver al documento</button>',
  ()=>{if(window.__DATA_LOAD_ERROR){alert('No se pueden guardar los datos locales.');return false}const previous=d.presentation,flags=items.map(i=>i.customerHidden);customerRemember(d,read());try{localStorage.setItem(STORE_KEY,JSON.stringify(db))}catch(e){if(previous===undefined)delete d.presentation;else d.presentation=previous;items.forEach((i,n)=>{if(flags[n]===undefined)delete i.customerHidden;else i.customerHidden=flags[n]});alert('No se pudo guardar la presentación.');return false}render();toast('Presentación guardada.');setTimeout(back,0);return true},true,'Guardar presentación',true);
  const f=$('#dialogForm'),read=()=>({mode:f.elements.customer_mode.value,description:f.elements.customer_description.value,note:f.elements.customer_note.value,hiddenIds:items.filter((i,n)=>!f.elements['customer_item_'+n]?.checked).map(i=>i.id)});
  const message=p=>[f.elements.customer_message.value.trim(),f.elements.customer_summary.checked?customerText(type,d,p):''].filter(Boolean).join('\n\n');
- const draw=()=>{const p=read();$('#customer_options').style.display=p.mode==='summary'?'none':'';$('#customer_preview').innerHTML=customerPreview(type,d,p)};
+ const draw=()=>{const p=read();$('#customer_options').style.display=p.mode==='summary'?'none':'';$('#customer_preview').innerHTML=customerPreview(type,d,p);$('#customer_final_message').value=message(p);$('#customer_copy_status').textContent=''};
  const safe=fn=>async()=>{try{await fn()}catch(e){if(e?.name!=='AbortError'){console.error(e);alert('No se pudo preparar el documento: '+(e.message||'error'))}}};
  $('#customer_pdf').onclick=safe(()=>customerDownload(type,d,read()));
- $('#customer_share').onclick=safe(async()=>{const p=read(),text=message(p),blob=customerPdf(type,d,p),file=new File([blob],(d.number||type)+'.pdf',{type:'application/pdf'});if(navigator.share&&(!navigator.canShare||navigator.canShare({files:[file]}))){await navigator.share({title:customerDocName(type)+' '+d.number,text,files:[file]});if(type==='quote'){markQuoteShared(d);save('PDF compartido.')}else toast('Documento compartido.');return}customerDownload(type,d,p,blob);try{await navigator.clipboard?.writeText(text)}catch{}toast('PDF descargado. Adjuntalo al enviar.');});
- if($('#customer_wa'))$('#customer_wa').onclick=safe(()=>{const phone=String(client.phone||'').replace(/\D/g,'');if(!phone)throw Error('Teléfono inválido');const p=read();customerDownload(type,d,p);window.open('https://wa.me/'+phone+'?text='+encodeURIComponent(message(p)),'_blank')});
- if($('#customer_email'))$('#customer_email').onclick=safe(()=>{const p=read();customerDownload(type,d,p);location.href='mailto:'+encodeURIComponent(client.email)+'?subject='+encodeURIComponent(customerDocName(type)+' '+d.number)+'&body='+encodeURIComponent(message(p))});
+ 
+ const copy=text=>customerCopyMessage(text,$('#formDialog'));
+ const showCopy=(ok,text)=>{
+  const status=$('#customer_copy_status'),field=$('#customer_final_message');if(!status||!field)return;
+  field.value=text;
+  status.textContent=ok?'✓ Mensaje copiado. Si no aparece automáticamente, pegalo junto al PDF.':'No se pudo copiar automáticamente. Mantené presionado el texto final y elegí Copiar.';
+ };
+ $('#customer_copy').onclick=safe(async()=>{const text=message(read()),ok=await copy(text);showCopy(ok,text);if(ok)toast('Mensaje copiado al portapapeles.');else{$('#customer_final_message').focus();$('#customer_final_message').select()}});
+ $('#customer_share').onclick=safe(async()=>{
+  const p=read(),text=message(p),blob=customerPdf(type,d,p),file=new File([blob],(d.number||type)+'.pdf',{type:'application/pdf'}),payload={title:customerDocName(type)+' '+d.number,text,files:[file]};
+  let canShare=!!navigator.share;try{if(canShare&&navigator.canShare)canShare=navigator.canShare({files:payload.files})}catch{canShare=false}
+  const result=await customerSharePayload(payload,copy,canShare?data=>navigator.share(data):null);
+  showCopy(result.copied,text);
+  if(result.shared){
+   if(type==='quote'){markQuoteShared(d);save()}toast(result.copied?'PDF compartido. Mensaje copiado: pegalo si hace falta.':'PDF compartido. El texto está disponible para copiar manualmente.');return
+  }
+  if(result.error?.name==='AbortError'){toast(result.copied?'Envío cancelado. Mensaje copiado.':'Envío cancelado.');return}
+  customerDownload(type,d,p,blob);
+  toast(result.copied?'PDF descargado y mensaje copiado. Adjuntá y pegá al enviar.':'PDF descargado. Copiá manualmente el texto final.');
+ });
+ if($('#customer_wa'))$('#customer_wa').onclick=safe(async()=>{const phone=String(client.phone||'').replace(/\D/g,'');if(!phone)throw Error('Teléfono inválido');const p=read(),text=message(p);const copying=copy(text);customerDownload(type,d,p);window.open('https://wa.me/'+phone+'?text='+encodeURIComponent(text),'_blank');showCopy(await copying,text)});
+ if($('#customer_email'))$('#customer_email').onclick=safe(async()=>{const p=read(),text=message(p),copying=copy(text);customerDownload(type,d,p);location.href='mailto:'+encodeURIComponent(client.email)+'?subject='+encodeURIComponent(customerDocName(type)+' '+d.number)+'&body='+encodeURIComponent(text);showCopy(await copying,text)});
  $('#customer_all').onclick=()=>{$$('#customer_options input').forEach(x=>x.checked=true);draw()};$('#customer_none').onclick=()=>{$$('#customer_options input').forEach(x=>x.checked=false);draw()};
- f.elements.customer_mode.onchange=draw;f.elements.customer_description.oninput=draw;f.elements.customer_note.oninput=draw;$$('#customer_options input').forEach(x=>x.onchange=draw);
+ f.elements.customer_mode.onchange=draw;f.elements.customer_description.oninput=draw;f.elements.customer_note.oninput=draw;f.elements.customer_message.oninput=draw;f.elements.customer_summary.onchange=draw;$$('#customer_options input').forEach(x=>x.onchange=draw);
  $('#customer_back').onclick=()=>{if(dialogHasUnsavedChanges()&&!confirm('¿Volver sin guardar las preferencias?'))return;back()};draw();
 }
 function customerButton(type,d){return '<button type="button" class="secondary" data-action="customer-output" data-id="'+type+'|'+esc(d.id)+'">PDF / Compartir</button>'}
