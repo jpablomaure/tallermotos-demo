@@ -638,7 +638,7 @@ function customerMoto(type,d){
 function customerLines(type,d,p){
  const m=customerModel(type,d,p),lines=[];
  if(m.description)lines.push({text:m.description});
- for(const i of m.visible)lines.push({text:String(num(i.qty||1))+' × '+String(i.description||''),amount:m.mode==='detail'?itemTotal(i):null});
+ for(const i of m.visible)lines.push({text:String(num(i.qty||1))+' × '+String(i.description||'')+(m.mode==='detail'?' · Unit. '+money(i.unitPrice)+(num(i.discountPct)?' · Desc. '+num(i.discountPct)+'%':''):''),amount:m.mode==='detail'?itemTotal(i):null});
  if(m.omitted&&m.visible.length)lines.push({text:'Otros conceptos incluidos',amount:m.mode==='detail'?m.other:null});
  lines.push({text:'TOTAL',amount:m.total,bold:true});
  if(type==='receipt'&&d.issuedAt)lines.push({text:'Cobrado: '+money(receiptPaid(d))+' · Saldo: '+money(receiptBalance(d))});
@@ -690,7 +690,7 @@ function customerOutput(type,d){
  items.map((i,n)=>'<label class="kpi-line"><div><strong>'+esc(i.description)+'</strong><div class="small muted">'+num(i.qty||1)+' × · '+money(itemTotal(i))+'</div></div><input type="checkbox" name="customer_item_'+n+'" '+(!hidden.has(i.id)?'checked':'')+'></label>').join('')+'</details>'+
  '<h3>Vista previa para el cliente</h3><div id="customer_preview"></div><details style="margin-top:12px"><summary>Mensaje de acompañamiento</summary><label class="field"><span>Mensaje</span><textarea name="customer_message" rows="4">'+esc(msg)+'</textarea></label><label class="field"><span><input name="customer_summary" type="checkbox" checked> Incluir la descripción y el detalle elegido en el mensaje</span></label></details>'+
  '<div class="hero-actions" style="margin-top:12px"><button type="button" class="secondary" id="customer_pdf">Descargar PDF</button><button type="button" id="customer_share">Compartir PDF + mensaje</button>'+(client?.phone?'<button type="button" class="secondary" id="customer_wa">WhatsApp</button>':'')+(client?.email?'<button type="button" class="secondary" id="customer_email">Correo</button>':'')+'</div><div class="notice">WhatsApp y correo directo descargan el PDF para que lo adjuntes. Usá Compartir PDF para enviarlo desde el menú del teléfono. Si el envío es manual, marcá el presupuesto como enviado después.</div><button type="button" class="ghost" id="customer_back">Volver al documento</button>',
- ()=>{if(window.__DATA_LOAD_ERROR){alert('No se pueden guardar los datos locales.');return false}customerRemember(d,read());save('Presentación guardada.');setTimeout(back,0);return true},true,'Guardar presentación',true);
+ ()=>{if(window.__DATA_LOAD_ERROR){alert('No se pueden guardar los datos locales.');return false}const previous=d.presentation,flags=items.map(i=>i.customerHidden);customerRemember(d,read());try{localStorage.setItem(STORE_KEY,JSON.stringify(db))}catch(e){if(previous===undefined)delete d.presentation;else d.presentation=previous;items.forEach((i,n)=>{if(flags[n]===undefined)delete i.customerHidden;else i.customerHidden=flags[n]});alert('No se pudo guardar la presentación.');return false}render();toast('Presentación guardada.');setTimeout(back,0);return true},true,'Guardar presentación',true);
  const f=$('#dialogForm'),read=()=>({mode:f.elements.customer_mode.value,description:f.elements.customer_description.value,note:f.elements.customer_note.value,hiddenIds:items.filter((i,n)=>!f.elements['customer_item_'+n]?.checked).map(i=>i.id)});
  const message=p=>[f.elements.customer_message.value.trim(),f.elements.customer_summary.checked?customerText(type,d,p):''].filter(Boolean).join('\n\n');
  const draw=()=>{const p=read();$('#customer_options').style.display=p.mode==='summary'?'none':'';$('#customer_preview').innerHTML=customerPreview(type,d,p)};
@@ -1156,7 +1156,7 @@ function createReceiptFromOrders(orderIds){
   clientId,bikeId:bikeIds.length===1?bikeIds[0]:'',
   workDescription:descriptions.join('\n'),items,notes:'',issuedAt:null,payments:[],stockApplied:false
  };
- if(orders.length===1&&orders[0].presentation)r.presentation={...orders[0].presentation};else if(orders.some(o=>o.presentation)){r.presentation={mode:orders.every(o=>o.presentation?.mode==='summary')?'summary':'detail',description:orders.map(o=>o.number+' · '+customerPresentation('order',o).description).join('\n'),note:''}}r.total=documentTotal(r);db.receipts.push(r);save('Comprobante preparado con '+orders.length+' orden(es).');
+ if(orders.length===1&&orders[0].presentation)r.presentation={...orders[0].presentation};else if(orders.some(o=>o.presentation)){r.presentation={mode:orders.some(o=>o.presentation?.mode==='summary')?'summary':orders.some(o=>o.presentation?.mode==='names')?'names':'detail',description:orders.map(o=>o.number+' · '+customerPresentation('order',o).description).join('\n'),note:''}}r.total=documentTotal(r);db.receipts.push(r);save('Comprobante preparado con '+orders.length+' orden(es).');
  navigate('receipts');setTimeout(()=>action('view-receipt',r.id),0);
 }
 function generateReceiptFromOrder(orderId){
