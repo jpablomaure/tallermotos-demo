@@ -80,7 +80,7 @@
   <div id="toast" class="toast"></div>
   <script>
 'use strict';
-const APP_VERSION='0.12.4';
+const APP_VERSION='0.12.5';
 const DATA_SCHEMA_VERSION=10;
 const STORE_KEY='taller_motos_web_v01';
 const MIGRATION_BACKUP_KEY='taller_motos_web_pre_migration_backup';
@@ -488,8 +488,8 @@ services(){return `<div class="hero-row"><div><h2>Servicios y mantenimientos</h2
  const opts=[['open','Abiertas'],['all','Todas'],['received','Ingresó'],['diagnosing','Diagnóstico'],['quoted','Presupuestado'],['approved','Autorizado'],['repairing','En reparación'],['ready','Terminado'],['delivered','Entregado'],['cancelled','Cancelado']];
  return `<div class="hero-row"><div><h2>Órdenes de trabajo</h2><p class="muted small">Los productos de órdenes abiertas quedan comprometidos; al pasar a Terminado se descuentan del stock físico.</p></div><div class="hero-actions"><button class="secondary" data-action="collect-client">Cobrar cliente</button><button data-action="new-order">+ Orden de trabajo</button></div></div>
  <div class="toolbar"><div class="search"><input data-search placeholder="Buscar OT, cliente, moto, patente…"></div><label class="field" style="min-width:180px"><span>Estado</span><select id="orderStatusFilter">${opts.map(o=>`<option value="${o[0]}" ${o[0]===orderStatusFilter?'selected':''}>${o[1]}</option>`).join('')}</select></label></div>
- <section class="panel"><div class="panel-head"><h3>${opts.find(x=>x[0]===orderStatusFilter)?.[1]||'Órdenes'}</h3><span class="small muted">${rows.length} de ${all.length}</span></div><div class="table-wrap"><table><thead><tr><th>OT</th><th>Fecha</th><th>Cliente / Moto</th><th>Km</th><th>Motivo</th><th>Total</th><th>Estado</th><th></th></tr></thead><tbody>${rows.map(o=>{const r=receiptForOrder(o.id),locked=!!r;const chargeLabel=r?.issuedAt&&receiptBalance(r)<=0.01?'Cobrado':'Cobrar';return `<tr data-rowtext="${esc([o.number,clientName(o.clientId),bikeName(o.bikeId),o.reportedIssue].join(' '))}"><td><strong>${esc(o.number)}</strong></td><td>${dateLabel(o.date)}</td><td>${esc(clientName(o.clientId))}<br><span class="small muted">${esc(bikeName(o.bikeId))}</span></td><td>${Number(o.km||0).toLocaleString('es-AR')}</td><td>${esc(o.reportedIssue)}</td><td>${money(documentTotal(o))}</td><td>${statusBadge(o.status)}</td><td><div class="table-actions"><button class="secondary" data-action="edit-order" data-id="${o.id}">${locked?'Ver':'Editar'}</button><button class="secondary" data-action="quick-order-status" data-id="${o.id}">Estado</button><button data-action="collect-order" data-id="${o.id}" ${r?.issuedAt&&receiptBalance(r)<=0.01?'class="secondary"':''}>${chargeLabel}</button></div></td></tr>`}).join('')||'<tr><td colspan="8" class="empty">No hay órdenes con este filtro.</td></tr>'}</tbody></table></div></section>`},
-quotes(){return `<div class="hero-row"><div><h2>Presupuestos</h2><p class="muted small">Productos, servicios y conceptos libres. El total se calcula desde los renglones.</p></div><button data-action="new-quote">+ Presupuesto</button></div>${db.quotes.length?`<div class="cards">${db.quotes.map(q=>`<article class="card"><h3>${esc(q.number)}</h3><p>${esc(clientName(q.clientId))} · ${esc(bikeName(q.bikeId))}${linkedQuoteOrder(q)?' · '+esc(linkedQuoteOrder(q).number):''}</p><p>${statusBadge(q.status)}</p><div class="card-footer"><span class="money">${money(documentTotal(q))}</span><div class="table-actions"><button class="secondary" data-action="view-quote" data-id="${q.id}">Abrir</button><button class="secondary" data-action="quote-pdf" data-id="${q.id}">PDF</button><button data-action="quote-share" data-id="${q.id}">Compartir</button></div></div></article>`).join('')}</div>`:'<section class="panel"><div class="empty">Todavía no hay presupuestos.</div></section>'}`},
+ <section class="panel"><div class="panel-head"><h3>${opts.find(x=>x[0]===orderStatusFilter)?.[1]||'Órdenes'}</h3><span class="small muted">${rows.length} de ${all.length}</span></div><div class="table-wrap"><table><thead><tr><th>OT</th><th>Fecha</th><th>Cliente / Moto</th><th>Km</th><th>Motivo</th><th>Total</th><th>Estado</th><th></th></tr></thead><tbody>${rows.map(o=>{const r=receiptForOrder(o.id),locked=!!r;const chargeLabel=r?.issuedAt&&receiptBalance(r)<=0.01?'Cobrado':'Cobrar';return `<tr data-rowtext="${esc([o.number,clientName(o.clientId),bikeName(o.bikeId),o.reportedIssue].join(' '))}"><td><strong>${esc(o.number)}</strong></td><td>${dateLabel(o.date)}</td><td>${esc(clientName(o.clientId))}<br><span class="small muted">${esc(bikeName(o.bikeId))}</span></td><td>${Number(o.km||0).toLocaleString('es-AR')}</td><td>${esc(o.reportedIssue)}</td><td>${money(documentTotal(o))}</td><td>${statusBadge(o.status)}</td><td><div class="table-actions"><button class="secondary" data-action="edit-order" data-id="${o.id}">${locked?'Ver':'Editar'}</button><button class="secondary" data-action="quick-order-status" data-id="${o.id}">Estado</button><button class="secondary" data-action="customer-output" data-id="order|${o.id}">PDF</button><button data-action="collect-order" data-id="${o.id}" ${r?.issuedAt&&receiptBalance(r)<=0.01?'class="secondary"':''}>${chargeLabel}</button></div></td></tr>`}).join('')||'<tr><td colspan="8" class="empty">No hay órdenes con este filtro.</td></tr>'}</tbody></table></div></section>`},
+quotes(){return `<div class="hero-row"><div><h2>Presupuestos</h2><p class="muted small">Productos, servicios y conceptos libres. El total se calcula desde los renglones.</p></div><button data-action="new-quote">+ Presupuesto</button></div>${db.quotes.length?`<div class="cards">${db.quotes.map(q=>`<article class="card"><h3>${esc(q.number)}</h3><p>${esc(clientName(q.clientId))} · ${esc(bikeName(q.bikeId))}${linkedQuoteOrder(q)?' · '+esc(linkedQuoteOrder(q).number):''}</p><p>${statusBadge(q.status)}</p><div class="card-footer"><span class="money">${money(documentTotal(q))}</span><div class="table-actions"><button class="secondary" data-action="view-quote" data-id="${q.id}">Abrir</button><button class="secondary" data-action="quote-pdf" data-id="${q.id}">PDF / Compartir</button></div></div></article>`).join('')}</div>`:'<section class="panel"><div class="empty">Todavía no hay presupuestos.</div></section>'}`},
  receipts(){const rows=(db.receipts||[]).slice().sort((a,b)=>(b.date||'').localeCompare(a.date||''));return `<div class="hero-row"><div><h2>Comprobantes no fiscales</h2><p class="muted small">Trabajos terminados, ventas directas, saldos pendientes y cobros.</p></div><div class="hero-actions"><button class="secondary" data-action="collect-client">Registrar cobro</button><button data-action="new-receipt">+ Venta / comprobante</button></div></div><section class="panel"><div class="table-wrap"><table><thead><tr><th>Comprobante</th><th>Fecha</th><th>Cliente</th><th>Total</th><th>Cobrado</th><th>Saldo</th><th>Estado</th><th></th></tr></thead><tbody>${rows.map(r=>`<tr><td><strong>${esc(r.number)}</strong><br><span class="small muted">${receiptOrderIds(r).length>1?receiptOrderIds(r).length+' OT':(r.workOrderId?'Desde OT':'Venta directa')}</span></td><td>${dateLabel(r.date)}</td><td>${esc(clientName(r.clientId))}</td><td>${money(documentTotal(r))}</td><td>${money(receiptPaid(r))}</td><td>${money(receiptBalance(r))}</td><td>${statusBadge(receiptStatus(r))}</td><td><button class="secondary" data-action="view-receipt" data-id="${r.id}">Abrir</button></td></tr>`).join('')||'<tr><td colspan="8" class="empty">Todavía no hay comprobantes.</td></tr>'}</tbody></table></div></section>`},
 cash(){const r=reportSnapshot();return `<div class="hero-row"><div><h2>Caja y flujo de fondos</h2><p class="muted small">Sólo dinero efectivamente cobrado o pagado.</p></div><div class="hero-actions"><button class="secondary" data-action="export-cash-excel">Excel</button><button class="secondary" data-action="export-cash-pdf">PDF</button><button class="secondary" data-action="owner-draw">Retiro / sueldo</button><button data-action="new-transaction">+ Movimiento</button></div></div>${periodControlsHtml()}<div class="metrics"><div class="metric"><span>Entradas del período</span><strong>${money(r.cashIn)}</strong></div><div class="metric"><span>Salidas del período</span><strong>${money(r.cashOut)}</strong></div><div class="metric primary"><span>Flujo neto</span><strong>${money(r.cashNet)}</strong></div><div class="metric"><span>Retiros del titular</span><strong>${money(r.ownerDraw)}</strong></div><div class="metric"><span>Inversiones</span><strong>${money(r.investments)}</strong></div></div><section class="panel"><div class="panel-head"><h3>Movimientos del período</h3><span class="small muted">${esc(managementPeriodLabel())}</span></div>${txTable(r.tx.slice().sort((a,b)=>b.date.localeCompare(a.date)))}</section>`},
  reports(){const r=reportSnapshot();const opByCat=new Map();for(const t of r.tx){if(transactionNature(t)!=='operating_expense')continue;opByCat.set(t.category||'Sin categoría',(opByCat.get(t.category||'Sin categoría')||0)+num(t.amount))}const ops=[...opByCat.entries()].sort((a,b)=>b[1]-a[1]);return `<div class="hero-row"><div><h2>Informes de gestión</h2><p class="muted small">Rentabilidad, caja, deudas, stock y actividad del taller.</p></div><div class="hero-actions"><button class="secondary" data-action="export-management-excel">Exportar Excel</button><button class="secondary" data-action="export-management-pdf">Exportar PDF</button></div></div>${periodControlsHtml()}
@@ -621,81 +621,89 @@ function formatQuoteMessage(q){
  return String(s.quoteMessageTemplate||'')
    .replace(/\{(cliente|moto|presupuesto|total|negocio)\}/g,(_,k)=>vals[k]??'');
 }
-function quotePdfBlob(q){
- const jspdf=window.jspdf;
- if(!jspdf?.jsPDF)throw new Error('No se pudo cargar el generador de PDF');
- const {jsPDF}=jspdf,doc=new jsPDF({unit:'mm',format:'a4'}),s=db.settings;
- const client=byId('clients',q.clientId),bike=byId('bikes',q.bikeId);
- let headerX=15;
- if(s.logoDataUrl&&/^data:image\/(png|jpeg|jpg);/i.test(s.logoDataUrl)){
-   try{const fmt=/png/i.test(s.logoDataUrl)?'PNG':'JPEG';doc.addImage(s.logoDataUrl,fmt,15,12,28,28);headerX=50}catch{}
- }
- doc.setFont('helvetica','bold');doc.setFontSize(18);doc.text(s.businessName||'Taller de Motos',headerX,19);
- doc.setFont('helvetica','normal');doc.setFontSize(9);
- [s.address,s.phone&&'Tel: '+s.phone,s.email,s.taxId&&'CUIT: '+s.taxId].filter(Boolean).forEach((t,i)=>doc.text(String(t),headerX,25+i*4.5));
- doc.setDrawColor(180);doc.line(15,45,195,45);
- doc.setFont('helvetica','bold');doc.setFontSize(16);doc.text('PRESUPUESTO '+(q.number||''),15,57);
- doc.setFont('helvetica','normal');doc.setFontSize(9);
- doc.text('Fecha: '+dateLabel(q.date),15,64);
- doc.text('Cliente: '+(client?.name||'—'),15,70);
- doc.text('Moto: '+(bike?(bike.brand+' '+bike.model+(bike.plate?' · '+bike.plate:'')):'—'),15,76);
- let y=86;
- if(q.description){
-   doc.setFont('helvetica','bold');doc.text('Descripción',15,y);y+=5;
-   doc.setFont('helvetica','normal');const d=doc.splitTextToSize(String(q.description),180);doc.text(d,15,y);y+=d.length*4.5+5;
- }
- const items=Array.isArray(q.items)?q.items:[];
- if(items.length){
-   doc.setFont('helvetica','bold');doc.setFontSize(8);
-   doc.text('Cant.',15,y);doc.text('Descripción',30,y);doc.text('Unitario',145,y,{align:'right'});doc.text('Desc.',163,y,{align:'right'});doc.text('Importe',195,y,{align:'right'});
-   y+=3;doc.line(15,y,195,y);y+=5;
-   doc.setFont('helvetica','normal');
-   for(const i of items){
-     if(y>260){doc.addPage();y=20}
-     const desc=doc.splitTextToSize(String(i.description||''),100);
-     doc.text(String(num(i.qty||1)),15,y);doc.text(desc,30,y);doc.text(money(i.unitPrice),145,y,{align:'right'});doc.text(num(i.discountPct)?num(i.discountPct).toFixed(1)+'%':'—',163,y,{align:'right'});doc.text(money(itemTotal(i)),195,y,{align:'right'});
-     y+=Math.max(1,desc.length)*4.2+2;
-   }
- }else if(q.description){
-   doc.setFontSize(9);
- }
- if(q.notes){
-   y+=3;doc.setFont('helvetica','bold');doc.text('Observaciones',15,y);y+=5;doc.setFont('helvetica','normal');const n=doc.splitTextToSize(String(q.notes),180);doc.text(n,15,y);y+=n.length*4.5+3;
- }
- doc.line(15,y,195,y);y+=8;doc.setFont('helvetica','bold');doc.setFontSize(13);doc.text('TOTAL: '+money(documentTotal(q)),195,y,{align:'right'});
- doc.setFont('helvetica','normal');doc.setFontSize(8);
- const footer=String(s.quoteFooter||'').trim();
- if(footer){const ft=doc.splitTextToSize(footer,180);doc.text(ft,15,284-ft.length*3.8)}
+
+function customerDocName(type){return type==='quote'?'Presupuesto':type==='receipt'?'Comprobante no fiscal':'Orden de trabajo'}
+function customerPresentation(type,d){
+ const p=d.presentation||{};
+ return {mode:['detail','names','summary'].includes(p.mode)?p.mode:'detail',description:typeof p.description==='string'?p.description:String(type==='quote'?d.description||'':type==='receipt'?d.workDescription||'':hasDiagnosis(d.diagnosis)?d.diagnosis:d.reportedIssue||''),note:typeof p.note==='string'?p.note:'',hiddenIds:(d.items||[]).filter(i=>i.customerHidden===true).map(i=>i.id)};
+}
+function customerModel(type,d,p=customerPresentation(type,d)){
+ const mode=['detail','names','summary'].includes(p.mode)?p.mode:'detail',hidden=new Set(p.hiddenIds||[]),items=d.items||[],visible=mode==='summary'?[]:items.filter(i=>!hidden.has(i.id)),omitted=items.length-visible.length,total=documentTotal(d),shown=visible.reduce((n,i)=>n+itemTotal(i),0);
+ return {mode,description:String(p.description||'').trim(),note:String(p.note||'').trim(),visible,omitted,total,other:total-shown};
+}
+function customerMoto(type,d){
+ if(type==='receipt'&&receiptOrderIds(d).length>1)return [...new Set(receiptOrderIds(d).map(id=>byId('workOrders',id)).filter(Boolean).map(o=>bikeName(o.bikeId)))].join(' / ');
+ return d.bikeId?bikeName(d.bikeId):'—';
+}
+function customerLines(type,d,p){
+ const m=customerModel(type,d,p),lines=[];
+ if(m.description)lines.push({text:m.description});
+ for(const i of m.visible)lines.push({text:String(num(i.qty||1))+' × '+String(i.description||'')+(m.mode==='detail'?' · Unit. '+money(i.unitPrice)+(num(i.discountPct)?' · Desc. '+num(i.discountPct)+'%':''):''),amount:m.mode==='detail'?itemTotal(i):null});
+ if(m.omitted&&m.visible.length)lines.push({text:'Otros conceptos incluidos',amount:m.mode==='detail'?m.other:null});
+ lines.push({text:'TOTAL',amount:m.total,bold:true});
+ if(type==='receipt'&&d.issuedAt)lines.push({text:'Cobrado: '+money(receiptPaid(d))+' · Saldo: '+money(receiptBalance(d))});
+ if(m.note)lines.push({text:m.note});
+ return lines;
+}
+function customerText(type,d,p){return [customerDocName(type)+' '+d.number,...customerLines(type,d,p).map(l=>l.text+(l.amount!=null?' — '+money(l.amount):''))].join('\n')}
+function customerPreview(type,d,p){
+ return '<div style="border:1px solid #ccc;border-radius:8px;padding:12px"><h3>'+esc(customerDocName(type))+' '+esc(d.number)+'</h3><p class="small muted">'+esc(clientName(d.clientId))+' · '+esc(customerMoto(type,d))+'</p>'+customerLines(type,d,p).map(l=>'<div style="white-space:pre-wrap;overflow-wrap:anywhere;padding:5px 0;'+(l.bold?'font-weight:bold;border-top:1px solid #ccc;':'')+'">'+esc(l.text)+(l.amount!=null?' <strong>'+money(l.amount)+'</strong>':'')+'</div>').join('')+'</div>';
+}
+function customerPdf(type,d,p){
+ const jspdf=window.jspdf;if(!jspdf?.jsPDF)throw Error('No se pudo cargar el generador de PDF');
+ const doc=new jspdf.jsPDF({unit:'mm',format:'a4'}),s=db.settings,left=15,right=195,bottom=265;let y=17;
+ const newPage=()=>{doc.addPage();y=18;doc.setFont('helvetica','normal');doc.setFontSize(9);doc.text(customerDocName(type)+' '+d.number,left,y);y+=10};
+ const ensure=h=>{if(y+h>bottom)newPage()};
+ const print=(text,{bold=false,size=10,x=left,width=180,amount=null,leading=5}={})=>{
+  doc.setFont('helvetica',bold?'bold':'normal');doc.setFontSize(size);
+  const lines=doc.splitTextToSize(String(text??''),amount==null?width:Math.min(width,125));
+  if(amount!=null){ensure(leading);doc.setFont('helvetica',bold?'bold':'normal');doc.setFontSize(size);doc.text(money(amount),right,y,{align:'right'})}
+  for(const l of lines){ensure(leading);doc.setFont('helvetica',bold?'bold':'normal');doc.setFontSize(size);doc.text(l,x,y);y+=leading}
+ };
+ let hx=left;if(s.logoDataUrl&&/^data:image\/(png|jpeg|jpg);/i.test(s.logoDataUrl)){try{doc.addImage(s.logoDataUrl,/png/i.test(s.logoDataUrl)?'PNG':'JPEG',left,11,26,26);hx=48}catch{}}
+ print(s.businessName||'Taller de Motos',{bold:true,size:17,x:hx,width:right-hx,leading:7});
+ for(const t of [s.address,s.phone&&'Tel: '+s.phone,s.email,s.taxId&&'CUIT: '+s.taxId].filter(Boolean))print(t,{size:9,x:hx,width:right-hx});
+ y=Math.max(43,y+4);doc.setDrawColor(180);doc.line(left,y,right,y);y+=8;
+ print(customerDocName(type).toUpperCase()+' '+d.number,{bold:true,size:15,leading:7});
+ print('Fecha: '+dateLabel(d.date),{size:9});print('Cliente: '+clientName(d.clientId),{size:9});print('Moto: '+customerMoto(type,d),{size:9});
+ if(type==='receipt'&&receiptOrderIds(d).length)print('OT: '+receiptOrderIds(d).map(id=>byId('workOrders',id)?.number||'').filter(Boolean).join(', '),{size:9});
+ if(type==='quote'&&d.workOrderId&&byId('workOrders',d.workOrderId))print('OT: '+byId('workOrders',d.workOrderId).number,{size:9});
+ y+=5;
+ for(const l of customerLines(type,d,p)){if(l.bold){ensure(16);doc.line(left,y,right,y);y+=7}print(l.text,{bold:!!l.bold,size:l.bold?13:10,amount:l.amount??null,leading:l.bold?7:5});y+=2}
+ const footer=type==='quote'?s.quoteFooter:type==='receipt'?s.receiptFooter||'COMPROBANTE NO FISCAL':'Orden de trabajo - documento no fiscal.';
+ if(footer){y+=4;print(footer,{size:8})}
+ const pages=doc.internal.getNumberOfPages();for(let i=1;i<=pages;i++){doc.setPage(i);doc.setFont('helvetica','normal');doc.setFontSize(8);doc.text(i+' / '+pages,right,286,{align:'right'})}
  return doc.output('blob');
 }
-function downloadQuotePdf(q){
- try{
-   const blob=quotePdfBlob(q),u=URL.createObjectURL(blob),a=document.createElement('a');
-   a.href=u;a.download=`${q.number||'presupuesto'}.pdf`;a.click();URL.revokeObjectURL(u);toast('PDF generado.');
- }catch(e){console.error(e);alert('No se pudo generar el PDF.')}
+function customerDownload(type,d,p,blob){
+ const url=URL.createObjectURL(blob||customerPdf(type,d,p)),a=document.createElement('a');a.href=url;a.download=(d.number||type)+'.pdf';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);toast('PDF generado.');
 }
-function shareQuote(q){
- const msg=formatQuoteMessage(q),client=byId('clients',q.clientId);
- openDialog('Enviar presupuesto',q.number,
-  '<div class="notice">Para enviar <strong>PDF + mensaje juntos</strong>, usá “Compartir PDF + mensaje” y elegí WhatsApp, Gmail u otra app en el menú del teléfono.</div>'+
-  '<label class="field full"><span>Mensaje para el cliente</span><textarea id="quoteShareMessage" rows="8">'+esc(msg)+'</textarea><small class="muted">Podés modificar este mensaje sólo para este envío.</small></label>'+
-  '<div class="hero-actions"><button type="button" data-action="share-quote-now" data-id="'+q.id+'">Compartir PDF + mensaje</button>'+
-  (client?.phone?'<button type="button" class="secondary" data-action="whatsapp-quote-text" data-id="'+q.id+'">Descargar PDF y abrir WhatsApp</button>':'')+
-  (client?.email?'<button type="button" class="secondary" data-action="email-quote-text" data-id="'+q.id+'">Descargar PDF y abrir correo</button>':'')+
-  '<button type="button" class="ghost" data-action="copy-quote-message" data-id="'+q.id+'">Copiar texto</button></div><div class="notice">Si envías el PDF manualmente, volvé al presupuesto y elegí Marcar enviado. Compartir no confirma que el cliente lo haya recibido.</div>',
-  ()=>{},false
- );
+function customerRemember(d,p){const hidden=new Set(p.hiddenIds||[]);d.presentation={mode:p.mode,description:p.description,note:p.note};for(const i of d.items||[])i.customerHidden=hidden.has(i.id)}
+function customerOutput(type,d){
+ if(!d)return;if(type==='receipt'&&!d.issuedAt){alert('Primero emití el comprobante.');return}
+ const initial=customerPresentation(type,d),items=d.items||[],hidden=new Set(initial.hiddenIds),client=byId('clients',d.clientId),back=()=>action(type==='quote'?'view-quote':type==='receipt'?'view-receipt':'edit-order',d.id);
+ const msg=type==='quote'?formatQuoteMessage(d):'Te enviamos '+customerDocName(type).toLowerCase()+' '+d.number+'.';
+ openDialog('Presentación para el cliente',d.number,
+ '<div class="notice">Los conceptos ocultos siguen incluidos en el total, stock y costos. Las notas internas no se envían.</div><div class="form-grid">'+selectField('Nivel de detalle','customer_mode',[['detail','Conceptos seleccionados con importes'],['names','Conceptos seleccionados sin precios individuales'],['summary','Sólo descripción y total']],initial.mode)+
+ '<label class="field full"><span>Descripción para el cliente</span><textarea name="customer_description" rows="5">'+esc(initial.description)+'</textarea></label><label class="field full"><span>Observaciones públicas (opcional)</span><textarea name="customer_note" rows="2">'+esc(initial.note)+'</textarea></label></div>'+
+ '<details id="customer_options" '+(initial.mode!=='summary'?'open':'')+'><summary><strong>Elegir qué conceptos mostrar</strong></summary><div class="hero-actions"><button type="button" class="secondary" id="customer_all">Mostrar todos</button><button type="button" class="secondary" id="customer_none">Ocultar todos</button></div>'+
+ items.map((i,n)=>'<label class="kpi-line"><div><strong>'+esc(i.description)+'</strong><div class="small muted">'+num(i.qty||1)+' × · '+money(itemTotal(i))+'</div></div><input type="checkbox" name="customer_item_'+n+'" '+(!hidden.has(i.id)?'checked':'')+'></label>').join('')+'</details>'+
+ '<h3>Vista previa para el cliente</h3><div id="customer_preview"></div><details style="margin-top:12px"><summary>Mensaje de acompañamiento</summary><label class="field"><span>Mensaje</span><textarea name="customer_message" rows="4">'+esc(msg)+'</textarea></label><label class="field"><span><input name="customer_summary" type="checkbox" checked> Incluir la descripción y el detalle elegido en el mensaje</span></label></details>'+
+ '<div class="hero-actions" style="margin-top:12px"><button type="button" class="secondary" id="customer_pdf">Descargar PDF</button><button type="button" id="customer_share">Compartir PDF + mensaje</button>'+(client?.phone?'<button type="button" class="secondary" id="customer_wa">WhatsApp</button>':'')+(client?.email?'<button type="button" class="secondary" id="customer_email">Correo</button>':'')+'</div><div class="notice">WhatsApp y correo directo descargan el PDF para que lo adjuntes. Usá Compartir PDF para enviarlo desde el menú del teléfono. Si el envío es manual, marcá el presupuesto como enviado después.</div><button type="button" class="ghost" id="customer_back">Volver al documento</button>',
+ ()=>{if(window.__DATA_LOAD_ERROR){alert('No se pueden guardar los datos locales.');return false}const previous=d.presentation,flags=items.map(i=>i.customerHidden);customerRemember(d,read());try{localStorage.setItem(STORE_KEY,JSON.stringify(db))}catch(e){if(previous===undefined)delete d.presentation;else d.presentation=previous;items.forEach((i,n)=>{if(flags[n]===undefined)delete i.customerHidden;else i.customerHidden=flags[n]});alert('No se pudo guardar la presentación.');return false}render();toast('Presentación guardada.');setTimeout(back,0);return true},true,'Guardar presentación',true);
+ const f=$('#dialogForm'),read=()=>({mode:f.elements.customer_mode.value,description:f.elements.customer_description.value,note:f.elements.customer_note.value,hiddenIds:items.filter((i,n)=>!f.elements['customer_item_'+n]?.checked).map(i=>i.id)});
+ const message=p=>[f.elements.customer_message.value.trim(),f.elements.customer_summary.checked?customerText(type,d,p):''].filter(Boolean).join('\n\n');
+ const draw=()=>{const p=read();$('#customer_options').style.display=p.mode==='summary'?'none':'';$('#customer_preview').innerHTML=customerPreview(type,d,p)};
+ const safe=fn=>async()=>{try{await fn()}catch(e){if(e?.name!=='AbortError'){console.error(e);alert('No se pudo preparar el documento: '+(e.message||'error'))}}};
+ $('#customer_pdf').onclick=safe(()=>customerDownload(type,d,read()));
+ $('#customer_share').onclick=safe(async()=>{const p=read(),text=message(p),blob=customerPdf(type,d,p),file=new File([blob],(d.number||type)+'.pdf',{type:'application/pdf'});if(navigator.share&&(!navigator.canShare||navigator.canShare({files:[file]}))){await navigator.share({title:customerDocName(type)+' '+d.number,text,files:[file]});if(type==='quote'){markQuoteShared(d);save('PDF compartido.')}else toast('Documento compartido.');return}customerDownload(type,d,p,blob);try{await navigator.clipboard?.writeText(text)}catch{}toast('PDF descargado. Adjuntalo al enviar.');});
+ if($('#customer_wa'))$('#customer_wa').onclick=safe(()=>{const phone=String(client.phone||'').replace(/\D/g,'');if(!phone)throw Error('Teléfono inválido');const p=read();customerDownload(type,d,p);window.open('https://wa.me/'+phone+'?text='+encodeURIComponent(message(p)),'_blank')});
+ if($('#customer_email'))$('#customer_email').onclick=safe(()=>{const p=read();customerDownload(type,d,p);location.href='mailto:'+encodeURIComponent(client.email)+'?subject='+encodeURIComponent(customerDocName(type)+' '+d.number)+'&body='+encodeURIComponent(message(p))});
+ $('#customer_all').onclick=()=>{$$('#customer_options input').forEach(x=>x.checked=true);draw()};$('#customer_none').onclick=()=>{$$('#customer_options input').forEach(x=>x.checked=false);draw()};
+ f.elements.customer_mode.onchange=draw;f.elements.customer_description.oninput=draw;f.elements.customer_note.oninput=draw;$$('#customer_options input').forEach(x=>x.onchange=draw);
+ $('#customer_back').onclick=()=>{if(dialogHasUnsavedChanges()&&!confirm('¿Volver sin guardar las preferencias?'))return;back()};draw();
 }
-async function shareQuoteNow(q,msg){
- try{
-   const blob=quotePdfBlob(q),file=new File([blob],(q.number||'presupuesto')+'.pdf',{type:'application/pdf'});
-   if(navigator.share&&(!navigator.canShare||navigator.canShare({files:[file]}))){
-     await navigator.share({title:'Presupuesto '+(q.number||''),text:msg,files:[file]});
-     markQuoteShared(q);save('PDF compartido.');action('view-quote',q.id);return;
-   }
-   downloadQuotePdf(q);try{await navigator.clipboard?.writeText(msg)}catch{}toast('PDF descargado. Adjuntalo al mensaje y luego marcá el presupuesto como enviado.');
- }catch(e){if(e?.name!=='AbortError'){console.error(e);alert('No se pudo compartir el presupuesto.')}}
-}
+function customerButton(type,d){return '<button type="button" class="secondary" data-action="customer-output" data-id="'+type+'|'+esc(d.id)+'">PDF / Compartir</button>'}
 
 function downloadImportTemplate(){
  if(!window.XLSX){alert('No se pudo cargar el módulo de Excel. Revisá la conexión e intentá nuevamente.');return}
@@ -1042,7 +1050,7 @@ function documentItemsHtml(type,doc){
  if(!items.length)return '<div class="empty">Todavía no hay renglones cargados.</div>';
  const locked=documentItemsLocked(type,doc);
  return '<div class="table-wrap"><table><thead><tr><th>Tipo</th><th>Descripción</th><th>Cant.</th><th>Unitario</th><th>Desc.</th><th>Importe</th><th></th></tr></thead><tbody>'+
- items.map(i=>'<tr><td><span class="badge">'+esc(itemKindLabel(i.kind))+'</span></td><td>'+esc(i.description)+'</td><td>'+num(i.qty||1).toLocaleString('es-AR')+'</td><td>'+money(i.unitPrice)+'</td><td>'+(num(i.discountPct)?num(i.discountPct).toFixed(1)+'%':'—')+'</td><td><strong>'+money(itemTotal(i))+'</strong></td><td>'+(locked?'<span class="small muted">Cerrado</span>':'<div class="table-actions"><button type="button" class="secondary" data-action="edit-doc-item" data-id="'+type+'|'+doc.id+'|'+i.id+'">Editar</button><button type="button" class="ghost" data-action="remove-doc-item" data-id="'+type+'|'+doc.id+'|'+i.id+'">Quitar</button></div>')+'</td></tr>').join('')+
+ items.map(i=>'<tr><td><span class="badge">'+esc(itemKindLabel(i.kind))+'</span></td><td>'+esc(i.description)+(i.customerHidden?'<br><span class="badge warn">Oculto al cliente</span>':'')+'</td><td>'+num(i.qty||1).toLocaleString('es-AR')+'</td><td>'+money(i.unitPrice)+'</td><td>'+(num(i.discountPct)?num(i.discountPct).toFixed(1)+'%':'—')+'</td><td><strong>'+money(itemTotal(i))+'</strong></td><td>'+(locked?'<span class="small muted">Cerrado</span>':'<div class="table-actions"><button type="button" class="secondary" data-action="edit-doc-item" data-id="'+type+'|'+doc.id+'|'+i.id+'">Editar</button><button type="button" class="ghost" data-action="remove-doc-item" data-id="'+type+'|'+doc.id+'|'+i.id+'">Quitar</button></div>')+'</td></tr>').join('')+
  '</tbody></table></div>';
 }
 function documentByType(type,id){return type==='quote'?byId('quotes',id):type==='receipt'?byId('receipts',id):byId('workOrders',id)}
@@ -1077,11 +1085,12 @@ function openDocumentItem(type,docId,itemId){
   '<label class="field full"><span>Descripción</span><textarea id="docItemDescription" name="description" rows="3" required>'+esc(item?.description||'')+'</textarea></label>'+
   field('Precio unitario','unitPrice',item?.unitPrice??0,'number','min="0" step="0.01"')+
   field('Descuento %','discountPct',item?.discountPct??0,'number','min="0" max="100" step="0.01"')+
+  '<label class="field full"><span><input type="checkbox" name="customerHidden" '+(item?.customerHidden?'checked':'')+'> Ocultar al cliente (incluido en el total)</span></label>'+
   '<input type="hidden" name="unitCost" id="docItemUnitCost" value="'+esc(item?.unitCost??0)+'">'+
   '<div class="notice field full">Podés elegir un producto o servicio existente y después modificar la descripción o el precio sólo para este documento. “Renglón libre” sirve para cualquier trabajo o concepto que no esté cargado en el catálogo.</div></div>',
   f=>{
    const raw=String(f.get('source')||'free'),parts=raw.split('|'),kind=parts[0]==='product'?'product':parts[0]==='service'?'service':'free',refId=parts[1]||'';
-   const vals={id:item?.id||uid(),kind,refId,description:f.get('description'),qty:num(f.get('qty'))||1,unitPrice:num(f.get('unitPrice')),discountPct:num(f.get('discountPct')),unitCost:num(f.get('unitCost'))};
+   const vals={id:item?.id||uid(),kind,refId,description:f.get('description'),qty:num(f.get('qty'))||1,unitPrice:num(f.get('unitPrice')),discountPct:num(f.get('discountPct')),unitCost:num(f.get('unitCost')),customerHidden:f.get('customerHidden')==='on'};
    if(item)Object.assign(item,vals);else doc.items.push(vals);
    doc.total=documentTotal(doc);
    save('Renglón guardado.');
@@ -1147,7 +1156,7 @@ function createReceiptFromOrders(orderIds){
   clientId,bikeId:bikeIds.length===1?bikeIds[0]:'',
   workDescription:descriptions.join('\n'),items,notes:'',issuedAt:null,payments:[],stockApplied:false
  };
- r.total=documentTotal(r);db.receipts.push(r);save('Comprobante preparado con '+orders.length+' orden(es).');
+ if(orders.length===1&&orders[0].presentation)r.presentation={...orders[0].presentation};else if(orders.some(o=>o.presentation)){r.presentation={mode:orders.some(o=>o.presentation?.mode==='summary')?'summary':orders.some(o=>o.presentation?.mode==='names')?'names':'detail',description:orders.map(o=>o.number+' · '+customerPresentation('order',o).description).join('\n'),note:''}}r.total=documentTotal(r);db.receipts.push(r);save('Comprobante preparado con '+orders.length+' orden(es).');
  navigate('receipts');setTimeout(()=>action('view-receipt',r.id),0);
 }
 function generateReceiptFromOrder(orderId){
@@ -1287,56 +1296,6 @@ function registerReceiptPayment(r){
  if(receiptBalance(r)<=0){toast('Este comprobante ya está cobrado.');return}
  registerClientPayment(r.clientId,r.id);
 }
-function receiptPdfBlob(r){
- const jspdf=window.jspdf;if(!jspdf?.jsPDF)throw new Error('No se pudo cargar el generador de PDF');
- const {jsPDF}=jspdf,doc=new jsPDF({unit:'mm',format:'a4'}),s=db.settings,client=byId('clients',r.clientId),bike=byId('bikes',r.bikeId);
- let headerX=15;
- if(s.logoDataUrl&&/^data:image\/(png|jpeg|jpg);/i.test(s.logoDataUrl)){try{const fmt=/png/i.test(s.logoDataUrl)?'PNG':'JPEG';doc.addImage(s.logoDataUrl,fmt,15,12,28,28);headerX=50}catch{}}
- doc.setFont('helvetica','bold');doc.setFontSize(18);doc.text(s.businessName||'Taller de Motos',headerX,19);
- doc.setFont('helvetica','normal');doc.setFontSize(9);
- [s.address,s.phone&&'Tel: '+s.phone,s.email,s.taxId&&'CUIT: '+s.taxId].filter(Boolean).forEach((t,i)=>doc.text(String(t),headerX,25+i*4.5));
- doc.setDrawColor(180);doc.line(15,45,195,45);
- doc.setFont('helvetica','bold');doc.setFontSize(15);doc.text('COMPROBANTE NO FISCAL '+(r.number||''),15,56);
- doc.setFont('helvetica','normal');doc.setFontSize(9);doc.text('Fecha: '+dateLabel(r.date),15,63);
- doc.text('Cliente: '+(client?.name||'—'),15,69);
- const orderIds=receiptOrderIds(r);
- if(orderIds.length>1){
-   doc.text('Órdenes: '+orderIds.map(oid=>byId('workOrders',oid)?.number||'').filter(Boolean).join(', '),15,75);
-   doc.text('Motos: '+orderIds.map(oid=>{const o=byId('workOrders',oid);return o?bikeName(o.bikeId):''}).filter(Boolean).join(' / '),15,81);
- }else{
-   doc.text('Moto: '+(bike?(bike.brand+' '+bike.model+(bike.plate?' · '+bike.plate:'')):'—'),15,75);
- }
- let y=orderIds.length>1?91:85;
- if(r.workDescription){doc.setFont('helvetica','bold');doc.text('Trabajo realizado',15,y);y+=5;doc.setFont('helvetica','normal');const lines=doc.splitTextToSize(String(r.workDescription),180);doc.text(lines,15,y);y+=lines.length*4.5+5}
- doc.setFont('helvetica','bold');doc.setFontSize(8);
- doc.text('Cant.',15,y);doc.text('Descripción',32,y);doc.text('Unitario',145,y,{align:'right'});doc.text('Importe',195,y,{align:'right'});y+=3;doc.line(15,y,195,y);y+=5;
- doc.setFont('helvetica','normal');doc.setFontSize(8);
- for(const i of r.items||[]){
-  if(y>260){doc.addPage();y=20}
-  const desc=doc.splitTextToSize(String(i.description||''),100);
-  doc.text(String(num(i.qty||1)),15,y);doc.text(desc,32,y);doc.text(money(i.unitPrice),145,y,{align:'right'});doc.text(money(itemTotal(i)),195,y,{align:'right'});
-  y+=Math.max(1,desc.length)*4.2+2;
- }
- doc.line(15,y,195,y);y+=7;doc.setFont('helvetica','bold');doc.setFontSize(12);doc.text('TOTAL: '+money(documentTotal(r)),195,y,{align:'right'});
- y+=7;doc.setFont('helvetica','normal');doc.setFontSize(9);doc.text('Cobrado: '+money(receiptPaid(r))+'   Saldo: '+money(receiptBalance(r)),15,y);
- if(r.notes){y+=7;doc.setFont('helvetica','bold');doc.text('Observaciones',15,y);y+=5;doc.setFont('helvetica','normal');const n=doc.splitTextToSize(String(r.notes),180);doc.text(n,15,y)}
- const footer=String(s.receiptFooter||'COMPROBANTE NO FISCAL').trim();doc.setFontSize(8);doc.text(doc.splitTextToSize(footer,180),15,286);
- return doc.output('blob');
-}
-function downloadReceiptPdf(r){
- try{const blob=receiptPdfBlob(r),u=URL.createObjectURL(blob),a=document.createElement('a');a.href=u;a.download=(r.number||'comprobante')+'.pdf';a.click();URL.revokeObjectURL(u);toast('Comprobante generado.')}catch(e){console.error(e);alert('No se pudo generar el comprobante.')}
-}
-async function shareReceipt(r){
- try{
-  const blob=receiptPdfBlob(r),file=new File([blob],(r.number||'comprobante')+'.pdf',{type:'application/pdf'});
-  const text='Te enviamos el comprobante '+r.number+' por '+money(documentTotal(r))+'.';
-  if(navigator.share&&(!navigator.canShare||navigator.canShare({files:[file]}))){await navigator.share({title:'Comprobante '+r.number,text,files:[file]});return}
-  if(navigator.share){await navigator.share({title:'Comprobante '+r.number,text});return}
-  downloadReceiptPdf(r);
- }catch(e){if(e?.name!=='AbortError'){console.error(e);alert('No se pudo compartir el comprobante.')}}
-}
-
-
 
 const ORDER_FLOW_RANK={received:0,diagnosing:1,quoted:2,approved:3,repairing:4,ready:5,delivered:6};
 function hasDiagnosis(value){const v=String(value||'').trim();return !!v&&!/^pendiente(?: de revisi[oó]n| de diagn[oó]stico)?[.!]?$/i.test(v)}
@@ -1386,7 +1345,7 @@ function orderStatusHistoryHtml(o){
 function createQuoteForOrder(o){
  if(!o||!eligibleQuoteOrder(o,o)){alert('Esta orden ya está cerrada o cancelada.');return}
  const q={id:uid(),number:nextNo('PR',db.quotes),date:today(),clientId:o.clientId,bikeId:o.bikeId,workOrderId:o.id,description:hasDiagnosis(o.diagnosis)?o.diagnosis:o.reportedIssue||'',items:cloneDocItems(o.items),notes:'',status:'draft',total:0};
- q.total=documentTotal(q);
+ if(o.presentation)q.presentation={...o.presentation};q.total=documentTotal(q);
  db.quotes.push(q);save('Presupuesto borrador vinculado a '+o.number+'.');action('view-quote',q.id);
 }
 function chooseExistingOrderQuote(o){
@@ -2048,6 +2007,7 @@ function editReceiptData(r,isNew=false){
  },true,'Guardar',true);
 }
 function action(a,id){
+ if(a==='customer-output'){if(dialogHasUnsavedChanges()){alert('Primero guardá o descartá los cambios del documento.');return}const [type,docId]=String(id||'').split('|');if(['quote','receipt','order'].includes(type))customerOutput(type,documentByType(type,docId));return}
  if(['quote-from-order','link-quote-order','open-order-quote','order-start-repair','order-finish-repair','order-deliver-now'].includes(a)){
   if(dialogHasUnsavedChanges()){alert('Primero guardá o descartá los cambios de la orden.');return}
   if(a==='open-order-quote'){action('view-quote',id);return}
@@ -2396,7 +2356,7 @@ function action(a,id){
   const o=byId('workOrders',id);if(!o)return;
   const linked=orderLinkedReceipt(o),locked=!!linked;
   if(locked){
-   const buttons='<div class="hero-actions">'+
+   const buttons='<div class="hero-actions">'+customerButton('order',o)+
     '<button type="button" class="secondary" data-action="view-receipt" data-id="'+linked.id+'">Ver '+esc(linked.number)+'</button>'+
     (o.status==='ready'?'<button type="button" data-action="mark-order-delivered" data-id="'+o.id+'">Marcar entregado</button>':'')+
     '</div>';
@@ -2421,7 +2381,7 @@ function action(a,id){
    '<label class="field full"><span>Motivo informado</span><textarea name="reportedIssue" rows="3">'+esc(o.reportedIssue||'')+'</textarea></label>'+
    '<label class="field full"><span>Diagnóstico / trabajo realizado</span><textarea name="diagnosis" rows="3">'+esc(o.diagnosis||'')+'</textarea><small class="muted">Al guardar un diagnóstico, una orden recién ingresada avanzará a Diagnóstico automáticamente.</small></label>'+
    '<label class="field full"><span>Notas internas</span><textarea name="notes" rows="3">'+esc(o.notes||'')+'</textarea></label></div>'+
-   '<div class="hero-actions" style="margin-top:14px"><button type="button" class="secondary" data-action="add-doc-item" data-id="order|'+o.id+'">+ Producto / servicio</button>'+
+   '<div class="hero-actions" style="margin-top:14px">'+customerButton('order',o)+'<button type="button" class="secondary" data-action="add-doc-item" data-id="order|'+o.id+'">+ Producto / servicio</button>'+
    (orderConsumesStockStatus(o.status)?'<button type="button" class="secondary" data-action="generate-receipt" data-id="'+o.id+'">Generar comprobante</button>':'')+(o.status==='approved'?'<button type="button" data-action="order-start-repair" data-id="'+o.id+'">Iniciar reparación</button>':'')+(o.status==='repairing'?'<button type="button" data-action="order-finish-repair" data-id="'+o.id+'">Terminar trabajo</button>':'')+(o.status==='ready'?'<button type="button" data-action="order-deliver-now" data-id="'+o.id+'">Entregar moto</button>':'')+'</div>'+
    orderQuoteHtml(o)+orderStatusHistoryHtml(o)+'<h3 style="margin-top:18px">Renglones</h3>'+documentItemsHtml('order',o),
    fd=>{
@@ -2504,17 +2464,11 @@ function action(a,id){
    '<div class="kpi-line"><span>Estado</span>'+statusBadge(q.status)+'</div>'+(linkedQuoteOrder(q)?'<div class="kpi-line"><span>Orden de trabajo</span><button type="button" class="secondary" data-action="edit-order" data-id="'+esc(q.workOrderId)+'">'+esc(linkedQuoteOrder(q).number)+'</button></div>':'')+
    '<div class="kpi-line"><span>Total</span><strong>'+money(documentTotal(q))+'</strong></div>'+
    (q.description?'<p>'+esc(q.description)+'</p>':'')+
-   '<div class="hero-actions"><button type="button" class="secondary" data-action="edit-quote-data" data-id="'+q.id+'">Editar datos</button><button type="button" data-action="add-doc-item" data-id="quote|'+q.id+'">+ Producto / servicio</button><button type="button" class="secondary" data-action="quote-pdf" data-id="'+q.id+'">PDF</button><button type="button" data-action="quote-share" data-id="'+q.id+'">Compartir</button>'+(q.status==='draft'?'<button type="button" class="secondary" data-action="quote-mark-sent" data-id="'+q.id+'">Marcar enviado</button>':'')+(q.status==='sent'?'<button type="button" data-action="quote-mark-accepted" data-id="'+q.id+'">Cliente aceptó</button>':'')+(['draft','sent'].includes(q.status)?'<button type="button" class="secondary" data-action="quote-mark-rejected" data-id="'+q.id+'">Rechazado</button>':'')+'</div>'+
+   '<div class="hero-actions"><button type="button" class="secondary" data-action="edit-quote-data" data-id="'+q.id+'">Editar datos</button><button type="button" data-action="add-doc-item" data-id="quote|'+q.id+'">+ Producto / servicio</button><button type="button" class="secondary" data-action="quote-pdf" data-id="'+q.id+'">PDF / Compartir</button>'+(q.status==='draft'?'<button type="button" class="secondary" data-action="quote-mark-sent" data-id="'+q.id+'">Marcar enviado</button>':'')+(q.status==='sent'?'<button type="button" data-action="quote-mark-accepted" data-id="'+q.id+'">Cliente aceptó</button>':'')+(['draft','sent'].includes(q.status)?'<button type="button" class="secondary" data-action="quote-mark-rejected" data-id="'+q.id+'">Rechazado</button>':'')+'</div>'+
    '<h3 style="margin-top:18px">Renglones</h3>'+documentItemsHtml('quote',q),
    ()=>{},false
   );return}
- if(a==='quote-pdf'){const q=byId('quotes',id);if(q)downloadQuotePdf(q);return}
- if(a==='quote-share'){const q=byId('quotes',id);if(q)shareQuote(q);return}
- if(a==='copy-quote-message'){const ta=$('#quoteShareMessage');if(!ta)return;const value=ta.value;Promise.resolve(navigator.clipboard?.writeText(value)).then(()=>toast('Mensaje copiado.')).catch(()=>{ta.select();document.execCommand?.('copy');toast('Mensaje copiado.')});return}
- if(a==='share-quote-now'){const q=byId('quotes',id),ta=$('#quoteShareMessage');if(q&&ta)shareQuoteNow(q,ta.value);return}
- if(a==='whatsapp-quote-text'){const q=byId('quotes',id),ta=$('#quoteShareMessage');if(!q||!ta)return;const cl=byId('clients',q.clientId),phone=String(cl?.phone||'').replace(/\D/g,'');if(!phone){alert('El cliente no tiene teléfono cargado.');return}downloadQuotePdf(q);window.open('https://wa.me/'+phone+'?text='+encodeURIComponent(ta.value),'_blank');return}
- if(a==='email-quote-text'){const q=byId('quotes',id),ta=$('#quoteShareMessage');if(!q||!ta)return;const cl=byId('clients',q.clientId),email=String(cl?.email||'').trim();if(!email){alert('El cliente no tiene correo cargado.');return}const subject='Presupuesto '+(q.number||'')+' - '+(db.settings.businessName||'Taller de Motos');downloadQuotePdf(q);window.location.href='mailto:'+encodeURIComponent(email)+'?subject='+encodeURIComponent(subject)+'&body='+encodeURIComponent(ta.value);return}
-
+ if(a==='quote-pdf'||a==='quote-share'){customerOutput('quote',byId('quotes',id));return}
  if(a==='new-receipt'){
   if(!db.clients.length)return toast('Primero cargá un cliente.');
   const r={id:uid(),number:nextNo('CNF',db.receipts||[]),date:today(),workOrderId:'',clientId:db.clients[0].id,bikeId:'',workDescription:'',items:[],notes:'',issuedAt:null,payments:[],stockApplied:false,total:0};
@@ -2524,7 +2478,7 @@ function action(a,id){
   const r=byId('receipts',id);if(!r)return;
   const draftButtons=!r.issuedAt?
    '<button type="button" class="secondary" data-action="edit-receipt-data" data-id="'+r.id+'">Editar datos</button><button type="button" data-action="add-doc-item" data-id="receipt|'+r.id+'">+ Producto / servicio</button><button type="button" data-action="issue-receipt" data-id="'+r.id+'">Emitir</button>':
-   '<button type="button" class="secondary" data-action="receipt-pdf" data-id="'+r.id+'">PDF</button><button type="button" class="secondary" data-action="receipt-share" data-id="'+r.id+'">Compartir</button>'+(receiptBalance(r)>0?'<button type="button" data-action="collect-receipt" data-id="'+r.id+'">Registrar cobro</button>':'');
+   '<button type="button" class="secondary" data-action="receipt-pdf" data-id="'+r.id+'">PDF / Compartir</button>'+(receiptBalance(r)>0?'<button type="button" data-action="collect-receipt" data-id="'+r.id+'">Registrar cobro</button>':'');
   openDialog(r.number,'Comprobante no fiscal',
    '<div class="kpi-line"><span>Cliente</span><strong>'+esc(clientName(r.clientId))+'</strong></div>'+
    '<div class="kpi-line"><span>Moto</span><strong>'+esc(receiptOrderIds(r).length>1?receiptOrderIds(r).map(oid=>{const o=byId('workOrders',oid);return o?o.number+' · '+bikeName(o.bikeId):''}).filter(Boolean).join(' / '):bikeName(r.bikeId))+'</strong></div>'+
@@ -2538,8 +2492,7 @@ function action(a,id){
   );return}
  if(a==='issue-receipt'){const r=byId('receipts',id);if(r)issueReceipt(r);return}
  if(a==='collect-receipt'){const r=byId('receipts',id);if(r)registerReceiptPayment(r);return}
- if(a==='receipt-pdf'){const r=byId('receipts',id);if(r)downloadReceiptPdf(r);return}
- if(a==='receipt-share'){const r=byId('receipts',id);if(r)shareReceipt(r);return}
+ if(a==='receipt-pdf'||a==='receipt-share'){customerOutput('receipt',byId('receipts',id));return}
  if(a==='advanced-period'){
   const r=managementRange();
   openDialog('Elegir período','Informes',
