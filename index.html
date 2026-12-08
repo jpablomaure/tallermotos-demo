@@ -731,7 +731,7 @@ function customerOutput(type,d){
  $('#customer_copy').onclick=safe(async()=>{const text=message(read()),ok=await copy(text);showCopy(ok,text);if(ok)toast('Mensaje copiado al portapapeles.');else{$('#customer_final_message').focus();$('#customer_final_message').select()}});
  $('#customer_share').onclick=safe(async()=>{
   const p=read(),text=message(p),blob=customerPdf(type,d,p),file=new File([blob],(d.number||type)+'.pdf',{type:'application/pdf'}),payload={title:customerDocName(type)+' '+d.number,text,files:[file]};
-  const canShare=!!navigator.share&&(!navigator.canShare||navigator.canShare(payload));
+  let canShare=!!navigator.share;try{if(canShare&&navigator.canShare)canShare=navigator.canShare({files:payload.files})}catch{canShare=false}
   const result=await customerSharePayload(payload,copy,canShare?data=>navigator.share(data):null);
   showCopy(result.copied,text);
   if(result.shared){
@@ -741,8 +741,8 @@ function customerOutput(type,d){
   customerDownload(type,d,p,blob);
   toast(result.copied?'PDF descargado y mensaje copiado. Adjuntá y pegá al enviar.':'PDF descargado. Copiá manualmente el texto final.');
  });
- if($('#customer_wa'))$('#customer_wa').onclick=safe(()=>{const phone=String(client.phone||'').replace(/\D/g,'');if(!phone)throw Error('Teléfono inválido');const p=read();customerDownload(type,d,p);window.open('https://wa.me/'+phone+'?text='+encodeURIComponent(message(p)),'_blank')});
- if($('#customer_email'))$('#customer_email').onclick=safe(()=>{const p=read();customerDownload(type,d,p);location.href='mailto:'+encodeURIComponent(client.email)+'?subject='+encodeURIComponent(customerDocName(type)+' '+d.number)+'&body='+encodeURIComponent(message(p))});
+ if($('#customer_wa'))$('#customer_wa').onclick=safe(async()=>{const phone=String(client.phone||'').replace(/\D/g,'');if(!phone)throw Error('Teléfono inválido');const p=read(),text=message(p);const copying=copy(text);customerDownload(type,d,p);window.open('https://wa.me/'+phone+'?text='+encodeURIComponent(text),'_blank');showCopy(await copying,text)});
+ if($('#customer_email'))$('#customer_email').onclick=safe(async()=>{const p=read(),text=message(p),copying=copy(text);customerDownload(type,d,p);location.href='mailto:'+encodeURIComponent(client.email)+'?subject='+encodeURIComponent(customerDocName(type)+' '+d.number)+'&body='+encodeURIComponent(text);showCopy(await copying,text)});
  $('#customer_all').onclick=()=>{$$('#customer_options input').forEach(x=>x.checked=true);draw()};$('#customer_none').onclick=()=>{$$('#customer_options input').forEach(x=>x.checked=false);draw()};
  f.elements.customer_mode.onchange=draw;f.elements.customer_description.oninput=draw;f.elements.customer_note.oninput=draw;f.elements.customer_message.oninput=draw;f.elements.customer_summary.onchange=draw;$$('#customer_options input').forEach(x=>x.onchange=draw);
  $('#customer_back').onclick=()=>{if(dialogHasUnsavedChanges()&&!confirm('¿Volver sin guardar las preferencias?'))return;back()};draw();
