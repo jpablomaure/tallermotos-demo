@@ -80,7 +80,7 @@
   <div id="toast" class="toast"></div>
   <script>
 'use strict';
-const APP_VERSION='0.12.3';
+const APP_VERSION='0.12.4';
 const DATA_SCHEMA_VERSION=10;
 const STORE_KEY='taller_motos_web_v01';
 const MIGRATION_BACKUP_KEY='taller_motos_web_pre_migration_backup';
@@ -680,9 +680,9 @@ function shareQuote(q){
   '<div class="notice">Para enviar <strong>PDF + mensaje juntos</strong>, usá “Compartir PDF + mensaje” y elegí WhatsApp, Gmail u otra app en el menú del teléfono.</div>'+
   '<label class="field full"><span>Mensaje para el cliente</span><textarea id="quoteShareMessage" rows="8">'+esc(msg)+'</textarea><small class="muted">Podés modificar este mensaje sólo para este envío.</small></label>'+
   '<div class="hero-actions"><button type="button" data-action="share-quote-now" data-id="'+q.id+'">Compartir PDF + mensaje</button>'+
-  (client?.phone?'<button type="button" class="secondary" data-action="whatsapp-quote-text" data-id="'+q.id+'">WhatsApp (texto)</button>':'')+
-  (client?.email?'<button type="button" class="secondary" data-action="email-quote-text" data-id="'+q.id+'">Correo (texto)</button>':'')+
-  '<button type="button" class="ghost" data-action="copy-quote-message" data-id="'+q.id+'">Copiar texto</button></div>',
+  (client?.phone?'<button type="button" class="secondary" data-action="whatsapp-quote-text" data-id="'+q.id+'">Descargar PDF y abrir WhatsApp</button>':'')+
+  (client?.email?'<button type="button" class="secondary" data-action="email-quote-text" data-id="'+q.id+'">Descargar PDF y abrir correo</button>':'')+
+  '<button type="button" class="ghost" data-action="copy-quote-message" data-id="'+q.id+'">Copiar texto</button></div><div class="notice">Si envías el PDF manualmente, volvé al presupuesto y elegí Marcar enviado. Compartir no confirma que el cliente lo haya recibido.</div>',
   ()=>{},false
  );
 }
@@ -691,13 +691,9 @@ async function shareQuoteNow(q,msg){
    const blob=quotePdfBlob(q),file=new File([blob],(q.number||'presupuesto')+'.pdf',{type:'application/pdf'});
    if(navigator.share&&(!navigator.canShare||navigator.canShare({files:[file]}))){
      await navigator.share({title:'Presupuesto '+(q.number||''),text:msg,files:[file]});
-     q.status='sent';save('Presupuesto compartido.');return;
+     markQuoteShared(q);save('PDF compartido.');return;
    }
-   if(navigator.share){
-     await navigator.share({title:'Presupuesto '+(q.number||''),text:msg});
-     downloadQuotePdf(q);q.status='sent';save('Mensaje compartido y PDF descargado.');return;
-   }
-   downloadQuotePdf(q);try{await navigator.clipboard?.writeText(msg)}catch{}toast('PDF descargado. El mensaje quedó copiado como respaldo.');
+   downloadQuotePdf(q);try{await navigator.clipboard?.writeText(msg)}catch{}toast('PDF descargado. Adjuntalo al mensaje y luego marcá el presupuesto como enviado.');
  }catch(e){if(e?.name!=='AbortError'){console.error(e);alert('No se pudo compartir el presupuesto.')}}
 }
 
@@ -1341,6 +1337,97 @@ async function shareReceipt(r){
 }
 
 
+
+const ORDER_FLOW_RANK={received:0,diagnosing:1,quoted:2,approved:3,repairing:4,ready:5,delivered:6};
+function hasDiagnosis(value){const v=String(value||'').trim();return !!v&&!/^pendiente(?: de revisi[oó]n| de diagn[oó]stico)?[.!]?$/i.test(v)}
+function diagnosisStatus(current,value){return current==='received'&&hasDiagnosis(value)?'diagnosing':current}
+function recordOrderStatus(o,target,reason){
+ if(o.status===target)return false;
+ if(!Array.isArray(o.statusHistory))o.statusHistory=[];
+ o.statusHistory.push({at:new Date().toISOString(),from:o.status||'',to:target,reason});
+ o.status=target;return true;
+}
+function advanceOrderStatus(o,target,reason){
+ if(!o||o.stockApplied||orderCommercialLocked(o)||!Object.hasOwn(ORDER_FLOW_RANK,o.status)||!Object.hasOwn(ORDER_FLOW_RANK,target)||ORDER_FLOW_RANK[o.status]>=ORDER_FLOW_RANK[target]||ORDER_FLOW_RANK[target]>ORDER_FLOW_RANK.repairing)return false;
+ return recordOrderStatus(o,target,reason);
+}
+function linkedQuoteOrder(q){return q?.workOrderId?byId('workOrders',q.workOrderId):null}
+function orderQuotes(o){return (db.quotes||[]).filter(q=>q.workOrderId===o.id)}
+function eligibleQuoteOrder(o,q){
+ return !!o&&o.clientId===q.clientId&&(!q.bikeId||o.bikeId===q.bikeId)&&!o.stockApplied&&!orderCommercialLocked(o)&&!['ready','delivered','cancelled'].includes(o.status);
+}
+function syncQuoteOrder(q){
+ const o=linkedQuoteOrder(q);
+ if(!eligibleQuoteOrder(o,q))return false;
+ if(q.status==='sent')return advanceOrderStatus(o,'quoted','Presupuesto '+q.number+' enviado');
+ if(q.status==='accepted')return advanceOrderStatus(o,'approved','Presupuesto '+q.number+' aceptado por el cliente');
+ return false;
+}
+function setQuoteStatus(q,target,reason){
+ if(!q||!['draft','sent','accepted','rejected'].includes(target))return false;
+ if(q.status!==target){if(!Array.isArray(q.statusHistory))q.statusHistory=[];q.statusHistory.push({at:new Date().toISOString(),from:q.status,to:target,reason});q.status=target}
+ syncQuoteOrder(q);return true;
+}
+function markQuoteShared(q){
+ // A successful share hands the PDF off to the selected app. It is not proof of delivery or acceptance.
+ if(q.status==='draft'||q.status==='sent')setQuoteStatus(q,'sent','PDF compartido');
+ else if(q.status==='accepted')syncQuoteOrder(q);
+}
+function orderQuoteHtml(o){
+ const quotes=orderQuotes(o),canLink=!o.stockApplied&&!orderCommercialLocked(o)&&!['ready','delivered','cancelled'].includes(o.status);
+ return '<h3 style="margin-top:16px">Presupuestos vinculados</h3>'+
+ (quotes.length?quotes.map(q=>'<div class="kpi-line"><div><strong>'+esc(q.number)+'</strong> · '+statusBadge(q.status)+'<div class="small muted">'+money(documentTotal(q))+'</div></div><button type="button" class="secondary" data-action="open-order-quote" data-id="'+esc(q.id)+'">Abrir</button></div>').join(''):'<p class="small muted">Todavía no hay presupuestos asociados.</p>')+
+ (canLink?'<div class="hero-actions"><button type="button" class="secondary" data-action="quote-from-order" data-id="'+esc(o.id)+'">+ Presupuesto de esta OT</button><button type="button" class="secondary" data-action="link-quote-order" data-id="'+esc(o.id)+'">Vincular existente</button></div>':'');
+}
+function orderStatusHistoryHtml(o){
+ const rows=(o.statusHistory||[]).slice().reverse();
+ return rows.length?'<details style="margin-top:12px"><summary>Historial de estados</summary>'+rows.map(x=>'<div class="kpi-line"><div>'+statusBadge(x.to)+'<div class="small muted">'+esc(x.reason||'')+'</div></div><span class="small muted">'+esc(localDateTime(x.at))+'</span></div>').join('')+'</details>':'';
+}
+function createQuoteForOrder(o){
+ if(!o||!eligibleQuoteOrder(o,o)){alert('Esta orden ya está cerrada o cancelada.');return}
+ const q={id:uid(),number:nextNo('PR',db.quotes),date:today(),clientId:o.clientId,bikeId:o.bikeId,workOrderId:o.id,description:hasDiagnosis(o.diagnosis)?o.diagnosis:o.reportedIssue||'',items:cloneDocItems(o.items),notes:'',status:'draft',total:0};
+ q.total=documentTotal(q);
+ db.quotes.push(q);save('Presupuesto borrador vinculado a '+o.number+'.');action('view-quote',q.id);
+}
+function chooseExistingOrderQuote(o){
+ if(!o||!eligibleQuoteOrder(o,o))return;
+ const candidates=db.quotes.filter(q=>!q.workOrderId&&eligibleQuoteOrder(o,q));
+ if(!candidates.length){alert('No hay presupuestos sin vincular de este cliente y moto.');return}
+ openDialog('Vincular presupuesto',o.number,selectField('Presupuesto','quoteId',candidates.map(q=>[q.id,q.number+' · '+money(documentTotal(q))+' · '+({draft:'Borrador',sent:'Enviado',accepted:'Aceptado',rejected:'Rechazado'}[q.status]||q.status)]))+'<div class="notice">Sólo se vincula el presupuesto que elijas. Si ya está enviado o aceptado, se avanzará el estado de la orden sin modificar sus renglones.</div>',fd=>{
+  const q=byId('quotes',fd.get('quoteId'));if(!q||q.workOrderId||!eligibleQuoteOrder(o,q)){alert('El presupuesto ya no está disponible.');return false}
+  q.workOrderId=o.id;if(!q.bikeId)q.bikeId=o.bikeId;syncQuoteOrder(q);save('Presupuesto vinculado.');setTimeout(()=>action('edit-order',o.id),0);return true;
+ },true,'Vincular');
+}
+function quoteStatusAction(q,target){
+ if(!q)return;
+ if(target==='sent'&&q.status!=='draft')return;
+ if(target==='accepted'&&q.status!=='sent')return;
+ if(target==='rejected'&&!['draft','sent'].includes(q.status))return;
+ const messages={sent:'¿Confirmás que le enviaste el presupuesto al cliente?',accepted:'¿El cliente confirmó que acepta este presupuesto? La orden vinculada pasará a Autorizado si aún no avanzó.',rejected:'¿Confirmás que el cliente rechazó el presupuesto? La orden no se cancelará automáticamente.'};
+ if(!confirm(messages[target]))return;
+ setQuoteStatus(q,target,'Confirmado por el usuario');save('Estado del presupuesto actualizado.');action('view-quote',q.id);
+}
+function orderWorkflowAction(o,target){
+ if(!o)return;
+ if(target==='repairing'){
+  if(o.status!=='approved'||o.stockApplied||orderCommercialLocked(o))return;
+  if(!confirm('¿Iniciar la reparación de '+o.number+'?'))return;
+  recordOrderStatus(o,'repairing','Inicio de reparación confirmado');save('Reparación iniciada.');action('edit-order',o.id);return;
+ }
+ if(target==='ready'){
+  if(o.status!=='repairing'||o.stockApplied||orderCommercialLocked(o))return;
+  if(!confirm('¿Confirmás que terminó el trabajo? Se descontarán los repuestos del stock.'))return;
+  const previous=o.status;o.status='ready';
+  if(!consumeOrderStock(o)){o.status=previous;return}
+  o.status=previous;recordOrderStatus(o,'ready','Trabajo terminado confirmado');save('Orden terminada y stock consumido.');action('edit-order',o.id);return;
+ }
+ if(target==='delivered'&&o.status==='ready'){
+  if(!confirm('¿Confirmás que la moto fue entregada al cliente? Esto no registra un cobro.'))return;
+  if(!o.stockApplied&&!consumeOrderStock(o))return;
+  recordOrderStatus(o,'delivered','Entrega confirmada');save('Orden entregada.');action('edit-order',o.id);
+ }
+}
+
 function orderStatusOptions(o){
  if(o?.stockApplied)return [['ready','Terminado'],['delivered','Entregado']];
  return [['received','Ingresó'],['diagnosing','Diagnóstico'],['quoted','Presupuestado'],['approved','Autorizado'],['repairing','En reparación'],['ready','Terminado'],['cancelled','Cancelado']];
@@ -1961,6 +2048,15 @@ function editReceiptData(r,isNew=false){
  },true,'Guardar',true);
 }
 function action(a,id){
+ if(['quote-from-order','link-quote-order','open-order-quote','order-start-repair','order-finish-repair','order-deliver-now'].includes(a)){
+  if(dialogHasUnsavedChanges()){alert('Primero guardá o descartá los cambios de la orden.');return}
+  if(a==='open-order-quote'){action('view-quote',id);return}
+  const o=byId('workOrders',id);if(!o)return;
+  if(a==='quote-from-order'){if(confirm('¿Crear un presupuesto borrador con los renglones actuales de la orden?'))createQuoteForOrder(o);return}
+  if(a==='link-quote-order'){chooseExistingOrderQuote(o);return}
+  orderWorkflowAction(o,a==='order-start-repair'?'repairing':a==='order-finish-repair'?'ready':'delivered');return
+ }
+ if(['quote-mark-sent','quote-mark-accepted','quote-mark-rejected'].includes(a)){quoteStatusAction(byId('quotes',id),a==='quote-mark-sent'?'sent':a==='quote-mark-accepted'?'accepted':'rejected');return}
  if(a==='price-list-import'){plChooseFile(id||'');return}
  if(a==='price-list-history'){plHistory(id||'');return}
  if(a==='price-list-detail'){plDetail(id);return}
@@ -2236,7 +2332,7 @@ function action(a,id){
     if(o.status!=='ready'){alert(orderLockMessage(o)+' La orden está cerrada y sólo puede pasar de Terminado a Entregado.');return}
     openDialog('Marcar como entregado',o.number,
       '<div class="notice">'+esc(orderLockMessage(o))+' No se modificarán importes, renglones, stock ni el comprobante.</div>',
-      ()=>{o.status='delivered';save('Orden marcada como entregada.');return true},
+      ()=>{recordOrderStatus(o,'delivered','Entrega confirmada');save('Orden marcada como entregada.');return true},
       true,'Confirmar entrega'
     );return;
   }
@@ -2248,7 +2344,7 @@ function action(a,id){
     if(o.stockApplied&&!orderConsumesStockStatus(target)){alert('La orden ya consumió stock y no puede volver a un estado abierto.');return false}
     const old=o.status;o.status=target;
     if(orderConsumesStockStatus(target)&&!o.stockApplied&&!consumeOrderStock(o)){o.status=old;return false}
-    save('Estado de '+o.number+' actualizado.');return true;
+    o.status=old;recordOrderStatus(o,target,'Cambio manual de estado');save('Estado de '+o.number+' actualizado.');return true;
    },true,'Confirmar cambio'
   );return}
  if(a==='mark-order-delivered'){
@@ -2257,7 +2353,7 @@ function action(a,id){
   if(o.status==='delivered'){toast('La orden ya está entregada.');return}
   openDialog('Marcar como entregado',o.number,
    '<div class="notice">'+esc(orderLockMessage(o))+' Esta acción sólo cambia el estado operativo a Entregado.</div>',
-   ()=>{o.status='delivered';save('Orden marcada como entregada.');return true},true,'Confirmar entrega'
+   ()=>{recordOrderStatus(o,'delivered','Entrega confirmada');save('Orden marcada como entregada.');return true},true,'Confirmar entrega'
   );return}
  if(a==='collect-order'){collectFromOrder(id);return}
  if(a==='new-order'){
@@ -2290,7 +2386,8 @@ function action(a,id){
     if(!clientId||!bikeId){alert('La orden necesita un cliente y una moto.');return false}
     const existingBike=byId('bikes',bikeId);if(existingBike&&existingBike.clientId!==clientId){alert('La moto elegida pertenece a otro cliente.');return false}
     if(newClient)db.clients.push(newClient);if(newBike)db.bikes.push(newBike);
-    const nid=uid(),o={id:nid,number:fd.get('number'),date:fd.get('date'),clientId,bikeId,km:num(fd.get('km')),reportedIssue:fd.get('reportedIssue'),diagnosis:fd.get('diagnosis'),status:'received',items:[],stockApplied:false,notes:fd.get('notes')};
+    const nid=uid(),o={id:nid,number:fd.get('number'),date:fd.get('date'),clientId,bikeId,km:num(fd.get('km')),reportedIssue:fd.get('reportedIssue'),diagnosis:fd.get('diagnosis'),status:'received',statusHistory:[{at:new Date().toISOString(),from:'',to:'received',reason:'Ingreso de la moto'}],items:[],stockApplied:false,notes:fd.get('notes')};
+    if(hasDiagnosis(o.diagnosis))recordOrderStatus(o,'diagnosing','Diagnóstico cargado');
     db.workOrders.push(o);const bike=byId('bikes',o.bikeId);if(bike&&o.km>bike.currentKm)bike.currentKm=o.km;
     save('Orden creada'+(newClient||newBike?' y datos relacionados guardados.':'.'));setTimeout(()=>action('edit-order',nid),0);return true;
    },true,'Crear orden',true
@@ -2309,7 +2406,7 @@ function action(a,id){
     '<div class="kpi-line"><span>Estado</span>'+statusBadge(o.status)+'</div>'+
     '<div class="kpi-line"><span>Total</span><strong>'+money(documentTotal(o))+'</strong></div>'+
     '<div class="notice">'+esc(orderLockMessage(o))+' El contenido comercial de esta orden ya no se puede modificar. Sólo puede marcarse como Entregado.</div>'+
-    buttons+'<h3 style="margin-top:18px">Renglones</h3>'+documentItemsHtml('order',o),
+    buttons+orderQuoteHtml(o)+orderStatusHistoryHtml(o)+'<h3 style="margin-top:18px">Renglones</h3>'+documentItemsHtml('order',o),
     ()=>{},false
    );return;
   }
@@ -2325,26 +2422,32 @@ function action(a,id){
    '<label class="field full"><span>Diagnóstico / trabajo realizado</span><textarea name="diagnosis" rows="3">'+esc(o.diagnosis||'')+'</textarea></label>'+
    '<label class="field full"><span>Notas internas</span><textarea name="notes" rows="3">'+esc(o.notes||'')+'</textarea></label></div>'+
    '<div class="hero-actions" style="margin-top:14px"><button type="button" class="secondary" data-action="add-doc-item" data-id="order|'+o.id+'">+ Producto / servicio</button>'+
-   (orderConsumesStockStatus(o.status)?'<button type="button" class="secondary" data-action="generate-receipt" data-id="'+o.id+'">Generar comprobante</button>':'')+'</div>'+
-   '<h3 style="margin-top:18px">Renglones</h3>'+documentItemsHtml('order',o),
+   (orderConsumesStockStatus(o.status)?'<button type="button" class="secondary" data-action="generate-receipt" data-id="'+o.id+'">Generar comprobante</button>':'')+(o.status==='approved'?'<button type="button" data-action="order-start-repair" data-id="'+o.id+'">Iniciar reparación</button>':'')+(o.status==='repairing'?'<button type="button" data-action="order-finish-repair" data-id="'+o.id+'">Terminar trabajo</button>':'')+(o.status==='ready'?'<button type="button" data-action="order-deliver-now" data-id="'+o.id+'">Entregar moto</button>':'')+'</div>'+
+   orderQuoteHtml(o)+orderStatusHistoryHtml(o)+'<h3 style="margin-top:18px">Renglones</h3>'+documentItemsHtml('order',o),
    fd=>{
-    const target=fd.get('status'),clientId=fd.get('clientId'),bikeId=fd.get('bikeId'),bike=byId('bikes',bikeId);
+    const selected=fd.get('status'),target=selected===o.status?diagnosisStatus(o.status,fd.get('diagnosis')):selected,clientId=fd.get('clientId'),bikeId=fd.get('bikeId'),bike=byId('bikes',bikeId);
     if(bike&&bike.clientId!==clientId){alert('La moto elegida pertenece a otro cliente.');return false}
+    if(orderQuotes(o).length&&(clientId!==o.clientId||bikeId!==o.bikeId)){alert('La orden tiene presupuestos vinculados; no se puede cambiar su cliente o moto.');return false}
     if(o.stockApplied&&!orderConsumesStockStatus(target)){alert('La orden ya consumió stock y no puede volver a un estado abierto.');return false}
     const old={...o};
     Object.assign(o,{date:fd.get('date'),clientId,bikeId,km:num(fd.get('km')),reportedIssue:fd.get('reportedIssue'),diagnosis:fd.get('diagnosis'),status:target,notes:fd.get('notes')});
     if(orderConsumesStockStatus(target)&&!o.stockApplied&&!consumeOrderStock(o)){Object.assign(o,old);return false}
+    o.status=old.status;recordOrderStatus(o,target,old.status==='received'&&target==='diagnosing'&&hasDiagnosis(fd.get('diagnosis'))?'Diagnóstico cargado':'Estado guardado manualmente');
     if(bike&&o.km>bike.currentKm)bike.currentKm=o.km;
     save('Orden actualizada.');return true;
    },true,'Guardar',true
-  );return}
+  );
+  const form=$('#dialogForm'),diagnosis=form.elements.diagnosis,state=form.elements.status;let manuallyChanged=false;
+  state.addEventListener('change',()=>{manuallyChanged=true});
+  diagnosis.addEventListener('input',()=>{if(!manuallyChanged&&o.status==='received')state.value=diagnosisStatus(o.status,diagnosis.value)});
+  return}
  if(a==='edit-order-data'){action('edit-order',id);return}
  if(a==='complete-order'){
   const o=byId('workOrders',id);if(!o)return;
   if(orderCommercialLocked(o)){alert(orderLockMessage(o)+' La orden ya no puede modificarse.');return}
   const old=o.status;o.status='ready';
   if(!consumeOrderStock(o)){o.status=old;return}
-  save('Orden terminada y stock consumido.');setTimeout(()=>action('edit-order',o.id),0);return}
+  o.status=old;recordOrderStatus(o,'ready','Trabajo terminado confirmado');save('Orden terminada y stock consumido.');setTimeout(()=>action('edit-order',o.id),0);return}
  if(a==='generate-receipt'){if(dialogHasUnsavedChanges()){alert('Primero guardá o cancelá los cambios de la orden antes de generar el comprobante.');return}generateReceiptFromOrder(id);return}
  if(a==='add-doc-item'){const parts=String(id||'').split('|');if(parts[0]==='order'&&dialogHasUnsavedChanges()){alert('Primero guardá o cancelá los cambios de la orden antes de editar sus renglones.');return}openDocumentItem(parts[0],parts[1]);return}
  if(a==='edit-doc-item'){const parts=String(id||'').split('|');if(parts[0]==='order'&&dialogHasUnsavedChanges()){alert('Primero guardá o cancelá los cambios de la orden antes de editar sus renglones.');return}openDocumentItem(parts[0],parts[1],parts[2]);return}
@@ -2390,7 +2493,7 @@ function action(a,id){
  const q=byId('quotes',id);if(!q)return;
  openDialog('Editar presupuesto',q.number,'<div class="form-grid">'+field('Fecha','date',q.date||today(),'date','required')+selectField('Cliente','clientId',db.clients.map(c=>[c.id,c.name]),q.clientId)+selectField('Moto','bikeId',[['','Sin moto'],...db.bikes.map(b=>[b.id,clientName(b.clientId)+' · '+bikeName(b.id)])],q.bikeId)+selectField('Estado','status',[['draft','Borrador'],['sent','Enviado'],['accepted','Aceptado'],['rejected','Rechazado']],q.status)+'<label class="field full"><span>Descripción general</span><textarea name="description" rows="3">'+esc(q.description||'')+'</textarea></label><label class="field full"><span>Observaciones</span><textarea name="notes" rows="3">'+esc(q.notes||'')+'</textarea></label></div>',fd=>{
   const cid=fd.get('clientId'),bid=fd.get('bikeId'),bike=bid?byId('bikes',bid):null;if(!byId('clients',cid)||(bid&&(!bike||bike.clientId!==cid))){alert('Elegí una moto del cliente seleccionado.');return false}
-  Object.assign(q,{date:fd.get('date'),clientId:cid,bikeId:bid,status:fd.get('status'),description:fd.get('description'),notes:fd.get('notes')});save('Presupuesto actualizado.');setTimeout(()=>action('view-quote',q.id),0);return true;
+  const linked=linkedQuoteOrder(q);if(linked&&(cid!==linked.clientId||bid!==linked.bikeId)){alert('El cliente y la moto deben coincidir con la orden vinculada.');return false}Object.assign(q,{date:fd.get('date'),clientId:cid,bikeId:bid,description:fd.get('description'),notes:fd.get('notes')});setQuoteStatus(q,fd.get('status'),'Estado guardado manualmente');save('Presupuesto actualizado.');setTimeout(()=>action('view-quote',q.id),0);return true;
  },true,'Guardar',true);return
  }
  if(a==='view-quote'){
@@ -2398,10 +2501,10 @@ function action(a,id){
   openDialog(q.number,'Presupuesto',
    '<div class="kpi-line"><span>Cliente</span><strong>'+esc(clientName(q.clientId))+'</strong></div>'+
    '<div class="kpi-line"><span>Moto</span><strong>'+esc(bikeName(q.bikeId))+'</strong></div>'+
-   '<div class="kpi-line"><span>Estado</span>'+statusBadge(q.status)+'</div>'+
+   '<div class="kpi-line"><span>Estado</span>'+statusBadge(q.status)+'</div>'+(linkedQuoteOrder(q)?'<div class="kpi-line"><span>Orden de trabajo</span><button type="button" class="secondary" data-action="edit-order" data-id="'+esc(q.workOrderId)+'">'+esc(linkedQuoteOrder(q).number)+'</button></div>':'')+
    '<div class="kpi-line"><span>Total</span><strong>'+money(documentTotal(q))+'</strong></div>'+
    (q.description?'<p>'+esc(q.description)+'</p>':'')+
-   '<div class="hero-actions"><button type="button" class="secondary" data-action="edit-quote-data" data-id="'+q.id+'">Editar datos</button><button type="button" data-action="add-doc-item" data-id="quote|'+q.id+'">+ Producto / servicio</button><button type="button" class="secondary" data-action="quote-pdf" data-id="'+q.id+'">PDF</button><button type="button" data-action="quote-share" data-id="'+q.id+'">Compartir</button></div>'+
+   '<div class="hero-actions"><button type="button" class="secondary" data-action="edit-quote-data" data-id="'+q.id+'">Editar datos</button><button type="button" data-action="add-doc-item" data-id="quote|'+q.id+'">+ Producto / servicio</button><button type="button" class="secondary" data-action="quote-pdf" data-id="'+q.id+'">PDF</button><button type="button" data-action="quote-share" data-id="'+q.id+'">Compartir</button>'+(q.status==='draft'?'<button type="button" class="secondary" data-action="quote-mark-sent" data-id="'+q.id+'">Marcar enviado</button>':'')+(q.status==='sent'?'<button type="button" data-action="quote-mark-accepted" data-id="'+q.id+'">Cliente aceptó</button>':'')+(['draft','sent'].includes(q.status)?'<button type="button" class="secondary" data-action="quote-mark-rejected" data-id="'+q.id+'">Rechazado</button>':'')+'</div>'+
    '<h3 style="margin-top:18px">Renglones</h3>'+documentItemsHtml('quote',q),
    ()=>{},false
   );return}
@@ -2409,8 +2512,8 @@ function action(a,id){
  if(a==='quote-share'){const q=byId('quotes',id);if(q)shareQuote(q);return}
  if(a==='copy-quote-message'){const ta=$('#quoteShareMessage');if(!ta)return;const value=ta.value;Promise.resolve(navigator.clipboard?.writeText(value)).then(()=>toast('Mensaje copiado.')).catch(()=>{ta.select();document.execCommand?.('copy');toast('Mensaje copiado.')});return}
  if(a==='share-quote-now'){const q=byId('quotes',id),ta=$('#quoteShareMessage');if(q&&ta)shareQuoteNow(q,ta.value);return}
- if(a==='whatsapp-quote-text'){const q=byId('quotes',id),ta=$('#quoteShareMessage');if(!q||!ta)return;const cl=byId('clients',q.clientId),phone=String(cl?.phone||'').replace(/\D/g,'');if(!phone){alert('El cliente no tiene teléfono cargado.');return}window.open('https://wa.me/'+phone+'?text='+encodeURIComponent(ta.value),'_blank');return}
- if(a==='email-quote-text'){const q=byId('quotes',id),ta=$('#quoteShareMessage');if(!q||!ta)return;const cl=byId('clients',q.clientId),email=String(cl?.email||'').trim();if(!email){alert('El cliente no tiene correo cargado.');return}const subject='Presupuesto '+(q.number||'')+' - '+(db.settings.businessName||'Taller de Motos');window.location.href='mailto:'+encodeURIComponent(email)+'?subject='+encodeURIComponent(subject)+'&body='+encodeURIComponent(ta.value);return}
+ if(a==='whatsapp-quote-text'){const q=byId('quotes',id),ta=$('#quoteShareMessage');if(!q||!ta)return;const cl=byId('clients',q.clientId),phone=String(cl?.phone||'').replace(/\D/g,'');if(!phone){alert('El cliente no tiene teléfono cargado.');return}downloadQuotePdf(q);window.open('https://wa.me/'+phone+'?text='+encodeURIComponent(ta.value),'_blank');return}
+ if(a==='email-quote-text'){const q=byId('quotes',id),ta=$('#quoteShareMessage');if(!q||!ta)return;const cl=byId('clients',q.clientId),email=String(cl?.email||'').trim();if(!email){alert('El cliente no tiene correo cargado.');return}const subject='Presupuesto '+(q.number||'')+' - '+(db.settings.businessName||'Taller de Motos');downloadQuotePdf(q);window.location.href='mailto:'+encodeURIComponent(email)+'?subject='+encodeURIComponent(subject)+'&body='+encodeURIComponent(ta.value);return}
 
  if(a==='new-receipt'){
   if(!db.clients.length)return toast('Primero cargá un cliente.');
