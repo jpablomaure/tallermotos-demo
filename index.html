@@ -80,7 +80,7 @@
   <div id="toast" class="toast"></div>
   <script>
 'use strict';
-const APP_VERSION='0.12.6';
+const APP_VERSION='0.12.7';
 const DATA_SCHEMA_VERSION=10;
 const STORE_KEY='taller_motos_web_v01';
 const MIGRATION_BACKUP_KEY='taller_motos_web_pre_migration_backup';
@@ -488,7 +488,7 @@ services(){return `<div class="hero-row"><div><h2>Servicios y mantenimientos</h2
  const opts=[['open','Abiertas'],['all','Todas'],['received','Ingresó'],['diagnosing','Diagnóstico'],['quoted','Presupuestado'],['approved','Autorizado'],['repairing','En reparación'],['ready','Terminado'],['delivered','Entregado'],['cancelled','Cancelado']];
  return `<div class="hero-row"><div><h2>Órdenes de trabajo</h2><p class="muted small">Los productos de órdenes abiertas quedan comprometidos; al pasar a Terminado se descuentan del stock físico.</p></div><div class="hero-actions"><button class="secondary" data-action="collect-client">Cobrar cliente</button><button data-action="new-order">+ Orden de trabajo</button></div></div>
  <div class="toolbar"><div class="search"><input data-search placeholder="Buscar OT, cliente, moto, patente…"></div><label class="field" style="min-width:180px"><span>Estado</span><select id="orderStatusFilter">${opts.map(o=>`<option value="${o[0]}" ${o[0]===orderStatusFilter?'selected':''}>${o[1]}</option>`).join('')}</select></label></div>
- <section class="panel"><div class="panel-head"><h3>${opts.find(x=>x[0]===orderStatusFilter)?.[1]||'Órdenes'}</h3><span class="small muted">${rows.length} de ${all.length}</span></div><div class="table-wrap"><table><thead><tr><th>OT</th><th>Fecha</th><th>Cliente / Moto</th><th>Km</th><th>Motivo</th><th>Total</th><th>Estado</th><th></th></tr></thead><tbody>${rows.map(o=>{const r=receiptForOrder(o.id),locked=!!r;const chargeLabel=r?.issuedAt&&receiptBalance(r)<=0.01?'Cobrado':'Cobrar';return `<tr data-rowtext="${esc([o.number,clientName(o.clientId),bikeName(o.bikeId),o.reportedIssue].join(' '))}"><td><strong>${esc(o.number)}</strong></td><td>${dateLabel(o.date)}</td><td>${esc(clientName(o.clientId))}<br><span class="small muted">${esc(bikeName(o.bikeId))}</span></td><td>${Number(o.km||0).toLocaleString('es-AR')}</td><td>${esc(o.reportedIssue)}</td><td>${money(documentTotal(o))}</td><td>${statusBadge(o.status)}</td><td><div class="table-actions"><button class="secondary" data-action="edit-order" data-id="${o.id}">${locked?'Ver':'Editar'}</button><button class="secondary" data-action="quick-order-status" data-id="${o.id}">Estado</button><button class="secondary" data-action="customer-output" data-id="order|${o.id}">PDF</button><button data-action="collect-order" data-id="${o.id}" ${r?.issuedAt&&receiptBalance(r)<=0.01?'class="secondary"':''}>${chargeLabel}</button></div></td></tr>`}).join('')||'<tr><td colspan="8" class="empty">No hay órdenes con este filtro.</td></tr>'}</tbody></table></div></section>`},
+ <section class="panel"><div class="panel-head"><h3>${opts.find(x=>x[0]===orderStatusFilter)?.[1]||'Órdenes'}</h3><span class="small muted">${rows.length} de ${all.length}</span></div><div class="table-wrap"><table><thead><tr><th>OT</th><th>Fecha</th><th>Cliente / Moto</th><th>Km</th><th>Motivo</th><th>Total</th><th>Estado</th><th></th></tr></thead><tbody>${rows.map(o=>{const r=receiptForOrder(o.id),locked=!!r;const chargeLabel=r?.issuedAt&&receiptBalance(r)<=0.01?'Cobrado':'Cobrar';return `<tr data-rowtext="${esc([o.number,clientName(o.clientId),bikeName(o.bikeId),o.reportedIssue].join(' '))}"><td><strong>${esc(o.number)}</strong></td><td>${dateLabel(o.date)}</td><td>${esc(clientName(o.clientId))}<br><span class="small muted">${esc(bikeName(o.bikeId))}</span></td><td>${Number(o.km||0).toLocaleString('es-AR')}</td><td>${esc(o.reportedIssue)}</td><td>${money(documentTotal(o))}</td><td>${statusBadge(o.status)}</td><td><div class="table-actions"><button class="secondary" data-action="edit-order" data-id="${o.id}">${locked?'Ver':'Editar'}</button><button class="secondary" data-action="quick-order-status" data-id="${o.id}">Estado</button><button class="secondary" data-action="customer-output" data-id="order|${o.id}">PDF</button><button data-action="collect-order" data-id="${o.id}" ${r?.issuedAt&&receiptBalance(r)<=0.01?'class="secondary"':''}>${chargeLabel}</button>${orderDeleteButton(o)}</div></td></tr>`}).join('')||'<tr><td colspan="8" class="empty">No hay órdenes con este filtro.</td></tr>'}</tbody></table></div></section>`},
 quotes(){return `<div class="hero-row"><div><h2>Presupuestos</h2><p class="muted small">Productos, servicios y conceptos libres. El total se calcula desde los renglones.</p></div><button data-action="new-quote">+ Presupuesto</button></div>${db.quotes.length?`<div class="cards">${db.quotes.map(q=>`<article class="card"><h3>${esc(q.number)}</h3><p>${esc(clientName(q.clientId))} · ${esc(bikeName(q.bikeId))}${linkedQuoteOrder(q)?' · '+esc(linkedQuoteOrder(q).number):''}</p><p>${statusBadge(q.status)}</p><div class="card-footer"><span class="money">${money(documentTotal(q))}</span><div class="table-actions"><button class="secondary" data-action="view-quote" data-id="${q.id}">Abrir</button><button class="secondary" data-action="quote-pdf" data-id="${q.id}">PDF / Compartir</button></div></div></article>`).join('')}</div>`:'<section class="panel"><div class="empty">Todavía no hay presupuestos.</div></section>'}`},
  receipts(){const rows=(db.receipts||[]).slice().sort((a,b)=>(b.date||'').localeCompare(a.date||''));return `<div class="hero-row"><div><h2>Comprobantes no fiscales</h2><p class="muted small">Trabajos terminados, ventas directas, saldos pendientes y cobros.</p></div><div class="hero-actions"><button class="secondary" data-action="collect-client">Registrar cobro</button><button data-action="new-receipt">+ Venta / comprobante</button></div></div><section class="panel"><div class="table-wrap"><table><thead><tr><th>Comprobante</th><th>Fecha</th><th>Cliente</th><th>Total</th><th>Cobrado</th><th>Saldo</th><th>Estado</th><th></th></tr></thead><tbody>${rows.map(r=>`<tr><td><strong>${esc(r.number)}</strong><br><span class="small muted">${receiptOrderIds(r).length>1?receiptOrderIds(r).length+' OT':(r.workOrderId?'Desde OT':'Venta directa')}</span></td><td>${dateLabel(r.date)}</td><td>${esc(clientName(r.clientId))}</td><td>${money(documentTotal(r))}</td><td>${money(receiptPaid(r))}</td><td>${money(receiptBalance(r))}</td><td>${statusBadge(receiptStatus(r))}</td><td><button class="secondary" data-action="view-receipt" data-id="${r.id}">Abrir</button></td></tr>`).join('')||'<tr><td colspan="8" class="empty">Todavía no hay comprobantes.</td></tr>'}</tbody></table></div></section>`},
 cash(){const r=reportSnapshot();return `<div class="hero-row"><div><h2>Caja y flujo de fondos</h2><p class="muted small">Sólo dinero efectivamente cobrado o pagado.</p></div><div class="hero-actions"><button class="secondary" data-action="export-cash-excel">Excel</button><button class="secondary" data-action="export-cash-pdf">PDF</button><button class="secondary" data-action="owner-draw">Retiro / sueldo</button><button data-action="new-transaction">+ Movimiento</button></div></div>${periodControlsHtml()}<div class="metrics"><div class="metric"><span>Entradas del período</span><strong>${money(r.cashIn)}</strong></div><div class="metric"><span>Salidas del período</span><strong>${money(r.cashOut)}</strong></div><div class="metric primary"><span>Flujo neto</span><strong>${money(r.cashNet)}</strong></div><div class="metric"><span>Retiros del titular</span><strong>${money(r.ownerDraw)}</strong></div><div class="metric"><span>Inversiones</span><strong>${money(r.investments)}</strong></div></div><section class="panel"><div class="panel-head"><h3>Movimientos del período</h3><span class="small muted">${esc(managementPeriodLabel())}</span></div>${txTable(r.tx.slice().sort((a,b)=>b.date.localeCompare(a.date)))}</section>`},
@@ -1355,6 +1355,34 @@ function advanceOrderStatus(o,target,reason){
  return recordOrderStatus(o,target,reason);
 }
 function linkedQuoteOrder(q){return q?.workOrderId?byId('workOrders',q.workOrderId):null}
+function orderDeletionBlockers(o){
+ if(!o)return ['La orden no existe.'];
+ const reasons=[];
+ if(o.status!=='cancelled')reasons.push('La orden debe estar cancelada.');
+ const linked=x=>x&&(x.sourceOrderId===o.id||x.workOrderId===o.id||x.orderId===o.id||(Array.isArray(x.workOrderIds)&&x.workOrderIds.includes(o.id)));
+ if((db.quotes||[]).some(linked))reasons.push('Tiene presupuestos vinculados.');
+ if((db.receipts||[]).some(r=>linked(r)||(r.items||[]).some(linked)))reasons.push('Tiene comprobantes vinculados.');
+ if(o.stockApplied||(db.stockMovements||[]).some(x=>linked(x)||(x.type==='work_order_use'&&x.reference===o.number)))reasons.push('Tiene movimientos de stock o consumo aplicado.');
+ if((db.serviceRecords||[]).some(linked))reasons.push('Tiene registros o avisos de mantenimiento vinculados.');
+ if((db.transactions||[]).some(linked)||(o.payments||[]).length)reasons.push('Tiene cobros o movimientos de caja vinculados.');
+ return reasons;
+}
+function orderDeleteButton(o){
+ return o.status==='cancelled'?'<button type="button" class="secondary" style="color:var(--danger,#b91c1c)" data-action="delete-order" data-id="'+esc(o.id)+'">Eliminar</button>':'';
+}
+function deleteCancelledOrder(id){
+ if(dialogHasUnsavedChanges()){alert('Primero guardá o descartá los cambios de la orden.');return false}
+ const o=byId('workOrders',id),reasons=orderDeletionBlockers(o);
+ if(reasons.length){alert('No se puede eliminar la orden:\n\n'+reasons.join('\n'));return false}
+ if(window.__DATA_LOAD_ERROR){alert('No se puede eliminar: hay un problema con los datos locales.');return false}
+ if(!confirm('¿Eliminar definitivamente '+o.number+'? Esta acción no se puede deshacer. No se eliminarán el cliente ni la moto.'))return false;
+ const previous=db.workOrders,previousSequence=db.settings.orderNumberHighWater;
+ db.settings.orderNumberHighWater=Math.max(num(previousSequence),...previous.map(x=>Number(String(x.number||'').replace(/\D/g,''))||0));
+ db.workOrders=previous.filter(x=>x.id!==id);
+ try{localStorage.setItem(STORE_KEY,JSON.stringify(db))}catch(e){db.workOrders=previous;if(previousSequence===undefined)delete db.settings.orderNumberHighWater;else db.settings.orderNumberHighWater=previousSequence;alert('No se pudo guardar la eliminación. La orden se conservó.');return false}
+ const dlg=$('#formDialog');if(dlg?.open){dlg.dataset.trackDirty='';dlg.dataset.initialForm='';dlg.close()}
+ toast('Orden '+o.number+' eliminada.');render();return true;
+}
 function orderQuotes(o){return (db.quotes||[]).filter(q=>q.workOrderId===o.id)}
 function eligibleQuoteOrder(o,q){
  return !!o&&o.clientId===q.clientId&&(!q.bikeId||o.bikeId===q.bikeId)&&!o.stockApplied&&!orderCommercialLocked(o)&&!['ready','delivered','cancelled'].includes(o.status);
@@ -2021,7 +2049,7 @@ function rankingHtml(title,rows){
  (rows.length?rows.map((r,i)=>'<div class="kpi-line"><div><strong>'+(i+1)+'. '+esc(r.label)+'</strong></div><span class="badge">'+r.count+' visita(s)</span></div>').join(''):'<div class="empty">Todavía no hay información suficiente.</div>')+
  '</section>';
 }
-function nextNo(prefix,list){const n=Math.max(0,...list.map(x=>Number(String(x.number||'').replace(/\D/g,''))||0))+1;return `${prefix}-${String(n).padStart(6,'0')}`}
+function nextNo(prefix,list){const n=Math.max(prefix==='OT'?num(db.settings.orderNumberHighWater):0,...list.map(x=>Number(String(x.number||'').replace(/\D/g,''))||0))+1;return `${prefix}-${String(n).padStart(6,'0')}`}
 
 function insertTemplateToken(token){
  const ta=$('#quoteMessageTemplateInput');
@@ -2328,6 +2356,7 @@ function action(a,id){
   );return}
  if(a==='pay-purchase'){const p=byId('purchases',id);if(p)registerPurchasePayment(p);return}
  if(a==='new-service'||a==='edit-service'){const s=id?byId('services',id):{};openDialog(id?'Editar servicio':'Nuevo servicio','Servicios',`<div class="form-grid">${field('Nombre','name',s.name,'text','required')}${field('Precio','price',s.price??0,'number','step="0.01"')}${field('Costo estimado','estimatedCost',s.estimatedCost??0,'number','step="0.01"')}${field('Intervalo km','intervalKm',s.intervalKm??0,'number')}${field('Intervalo meses','intervalMonths',s.intervalMonths??0,'number')}<label class="field full"><span>Notas</span><textarea name="notes" rows="3">${esc(s.notes||'')}</textarea></label></div>`,f=>{const o={id:id||uid(),name:f.get('name'),price:num(f.get('price')),estimatedCost:num(f.get('estimatedCost')),intervalKm:num(f.get('intervalKm')),intervalMonths:num(f.get('intervalMonths')),notes:f.get('notes')};if(id)Object.assign(s,o);else db.services.push(o);save('Servicio guardado.')});return}
+ if(a==='delete-order'){deleteCancelledOrder(id);return}
  if(a==='quick-order-status'){
   const o=byId('workOrders',id);if(!o)return;
   const linked=orderLinkedReceipt(o);
@@ -2410,7 +2439,7 @@ function action(a,id){
     '<div class="kpi-line"><span>Estado</span>'+statusBadge(o.status)+'</div>'+
     '<div class="kpi-line"><span>Total</span><strong>'+money(documentTotal(o))+'</strong></div>'+
     '<div class="notice">'+esc(orderLockMessage(o))+' El contenido comercial de esta orden ya no se puede modificar. Sólo puede marcarse como Entregado.</div>'+
-    buttons+orderQuoteHtml(o)+orderStatusHistoryHtml(o)+'<h3 style="margin-top:18px">Renglones</h3>'+documentItemsHtml('order',o),
+    buttons+orderDeleteButton(o)+orderQuoteHtml(o)+orderStatusHistoryHtml(o)+'<h3 style="margin-top:18px">Renglones</h3>'+documentItemsHtml('order',o),
     ()=>{},false
    );return;
   }
@@ -2427,7 +2456,7 @@ function action(a,id){
    '<label class="field full"><span>Notas internas</span><textarea name="notes" rows="3">'+esc(o.notes||'')+'</textarea></label></div>'+
    '<div class="hero-actions" style="margin-top:14px">'+customerButton('order',o)+'<button type="button" class="secondary" data-action="add-doc-item" data-id="order|'+o.id+'">+ Producto / servicio</button>'+
    (orderConsumesStockStatus(o.status)?'<button type="button" class="secondary" data-action="generate-receipt" data-id="'+o.id+'">Generar comprobante</button>':'')+(o.status==='approved'?'<button type="button" data-action="order-start-repair" data-id="'+o.id+'">Iniciar reparación</button>':'')+(o.status==='repairing'?'<button type="button" data-action="order-finish-repair" data-id="'+o.id+'">Terminar trabajo</button>':'')+(o.status==='ready'?'<button type="button" data-action="order-deliver-now" data-id="'+o.id+'">Entregar moto</button>':'')+'</div>'+
-   orderQuoteHtml(o)+orderStatusHistoryHtml(o)+'<h3 style="margin-top:18px">Renglones</h3>'+documentItemsHtml('order',o),
+   orderDeleteButton(o)+orderQuoteHtml(o)+orderStatusHistoryHtml(o)+'<h3 style="margin-top:18px">Renglones</h3>'+documentItemsHtml('order',o),
    fd=>{
     const selected=fd.get('status'),target=!manuallyChanged&&selected===o.status?diagnosisStatus(o.status,fd.get('diagnosis')):selected,clientId=fd.get('clientId'),bikeId=fd.get('bikeId'),bike=byId('bikes',bikeId);
     if(bike&&bike.clientId!==clientId){alert('La moto elegida pertenece a otro cliente.');return false}
